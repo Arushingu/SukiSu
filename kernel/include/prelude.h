@@ -11,8 +11,8 @@
  *
  */
 
-#ifndef __KSU_H_KERNEL_INCLUDES
-#define __KSU_H_KERNEL_INCLUDES
+#ifndef __KSU_H_PRELUDE
+#define __KSU_H_PRELUDE
 
 // gcc -std=gnu23 -dM -E -x c /dev/null
 // NOTE: gcc14 uses 202000L on -std=gnu23
@@ -588,4 +588,4 @@ static inline void kfree_byref(void *buf) { kfree(*(void **)buf); }
 static_assert(1 == 0, "This codebase requires GCC 4.9 or newer.");
 #endif
 
-#endif // __KSU_H_KERNEL_INCLUDES
+#endif // __KSU_H_PRELUDE

@@ -56,7 +56,7 @@ static int ksu_task_fix_setuid(struct cred *new, const struct cred *old, int fla
 
 static int (*orig_file_permission) (struct file *file, int mask) __read_mostly = nullptr;
 
-#include "lsm_hooks_ultralegacy_port.h"
+#include "ultralegacy_port.h"
 
 static int ksu_file_permission(struct file *file, int mask)
 {

@@ -11,8 +11,8 @@
  *
  */
 
-#ifndef __KSU_H_SYSCALL_TABLE_COMMON
-#define __KSU_H_SYSCALL_TABLE_COMMON
+#ifndef __KSU_H_SYSCALL_TABLE
+#define __KSU_H_SYSCALL_TABLE
 
 #if LINUX_VERSION_CODE < KERNEL_VERSION(4, 19, 0) && defined(CONFIG_ARM)
 // arch/arm/include/asm/syscall.h
@@ -32,4 +32,4 @@ static void *native_sct __read_mostly = (void *)sys_call_table;
 static void *compat_sct __read_mostly = (void *)compat_sys_call_table;
 #endif
 
-#endif // __KSU_H_SYSCALL_TABLE_COMMON
+#endif // __KSU_H_SYSCALL_TABLE

@@ -1,0 +1,288 @@
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# SukiSU kernel module -- unity build (single translation unit).
+# Every source file is folded into core/init.c; see core/init.c for the
+# include order and INTERNAL.md for the design notes.
+#
+# kbuild reads this file for in-tree (drivers/kernelsu) and external (M=)
+# builds alike. kernel/Makefile only wraps the common make targets.
+
+obj-$(CONFIG_KSU) := kernelsu.o
+kernelsu-y := core/init.o
+
+ccflags-y += -I$(srctree)/security/selinux -I$(srctree)/security/selinux/include
+ccflags-y += -I$(objtree)/security/selinux
+
+# Module source root, so includes are written relative to kernel/
+# (e.g. "policy/allowlist.h") in both build modes.
+ifneq ($(KBUILD_EXTMOD),)
+ifneq ($(srcroot),)
+KSU_KERNEL_DIR := $(srcroot)
+endif
+endif
+ifndef KSU_KERNEL_DIR
+ifeq ($(filter /%,$(src)),)
+KSU_KERNEL_DIR := $(srctree)/$(src)
+else
+KSU_KERNEL_DIR := $(src)
+endif
+endif
+ccflags-y += -I$(KSU_KERNEL_DIR) -I$(KSU_KERNEL_DIR)/include
+
+MDIR := $(realpath $(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
+
+REPO_OWNER  := shirkneko
+REPO_NAME   := SukiSU
+REPO_BRANCH := main
+
+VERSION_BASE    := 30000
+VERSION_OFFSET  := 996
+
+GIT_BIN  := /usr/bin/env PATH="$$PATH":/usr/bin:/usr/local/bin git
+CURL_BIN := /usr/bin/env PATH="$$PATH":/usr/bin:/usr/local/bin curl
+
+KSU_SRC := $(if $(filter $(srctree),$(src)),$(src),$(srctree)/$(src))
+KSU_SRC := $(if $(wildcard $(KSU_SRC)/../.git),$(KSU_SRC),$(MDIR))
+
+git_short_sha    = $(shell cd $(KSU_SRC) && $(GIT_BIN) rev-parse --short=8 HEAD 2>/dev/null)
+# CI checks out a detached commit, where `rev-parse --abbrev-ref HEAD` reports
+# the literal "HEAD". Fall back to the ref the runner was triggered for, then to
+# any local/remote-tracking branch pointing at the checked-out commit.
+git_branch       = $(if $(strip $(KSU_BUILD_REF)),$(KSU_BUILD_REF),$(shell cd $(KSU_SRC) && b=$$($(GIT_BIN) rev-parse --abbrev-ref HEAD 2>/dev/null) || b=; if [ -z "$$b" ] || [ "$$b" = HEAD ]; then b=$${GITHUB_HEAD_REF:-$${GITHUB_REF_NAME:-$${CI_COMMIT_REF_NAME:-$${BRANCH_NAME:-}}}}; fi; if [ -z "$$b" ] || [ "$$b" = HEAD ]; then b=$$($(GIT_BIN) for-each-ref --points-at HEAD --format='%(refname:short)' refs/heads refs/remotes/origin 2>/dev/null | sed 's|^origin/||' | grep -v '^HEAD$$' | head -n1); fi; printf '%s' "$${b:-unknown}"))
+git_commit_count = $(shell cd $(KSU_SRC) && { $(GIT_BIN) rev-list --count $(REPO_BRANCH) 2>/dev/null || $(GIT_BIN) rev-list --count origin/$(REPO_BRANCH) 2>/dev/null; })
+git_latest_tag   = $(shell cd $(KSU_SRC) && $(GIT_BIN) describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null | sed 's/^v//')
+
+$(shell cd $(KSU_SRC) 2>/dev/null && [ -f ../.git/shallow ] && $(GIT_BIN) fetch --unshallow 2>/dev/null)
+
+RELEASE_API_BASE := https://git.zako.shirkneko.top:20004/api/v1/repos/$(REPO_OWNER)/$(REPO_NAME)
+KSU_RELEASE_VER  := $(shell $(CURL_BIN) -s "$(RELEASE_API_BASE)/releases/latest" 2>/dev/null | grep -o '"tag_name":"[^"]*"' | head -1 | cut -d'"' -f4 | sed 's/^v//')
+RELEASE_COMMITS  := $(shell $(CURL_BIN) -s -D - -o /dev/null "$(RELEASE_API_BASE)/commits?sha=$(REPO_BRANCH)&limit=1" 2>/dev/null | tr -d '\r' | sed -n 's/^[Xx]-[Tt]otal-[Cc]ount:[[:space:]]*\([0-9]*\).*/\1/p')
+LOCAL_COUNT     := $(if $(RELEASE_COMMITS),$(RELEASE_COMMITS),$(git_commit_count))
+KSU_VERSION     := $(if $(LOCAL_COUNT),$(shell expr $(VERSION_BASE) + $(LOCAL_COUNT) + $(VERSION_OFFSET)),$(VERSION_BASE))
+VERSION_TAG     := $(or $(KSU_RELEASE_VER),$(git_latest_tag),3.0.0)
+KSU_VERSION_FULL := $(if $(call git_short_sha),v$(VERSION_TAG)-$(call git_short_sha)@$(call git_branch),v$(VERSION_TAG)-$(REPO_NAME)-unknown@unknown)
+$(info -- $(REPO_NAME) version: $(KSU_VERSION) [$(KSU_VERSION_FULL)])
+
+CFLAGS_init.o += -DKSU_VERSION=$(KSU_VERSION)
+CFLAGS_init.o += -DKSU_VERSION_FULL=\"$(KSU_VERSION_FULL)\"
+
+KERNEL_VERSION := $(VERSION).$(PATCHLEVEL)
+KERNEL_TYPE := Non-GKI
+# Check for GKI 2.0 (5.10+ or 6.x+)
+ifneq ($(shell test \( $(VERSION) -ge 5 -a $(PATCHLEVEL) -ge 10 \) -o $(VERSION) -ge 6; echo $$?),0)
+# Check for GKI 1.0 (5.4)
+ifeq ($(shell test $(VERSION)-$(PATCHLEVEL) = 5-4; echo $$?),0)
+KERNEL_TYPE := GKI 1.0
+endif
+else
+KERNEL_TYPE := GKI 2.0
+endif
+$(info -- KERNEL_VERSION: $(KERNEL_VERSION))
+$(info -- KERNEL_TYPE: $(KERNEL_TYPE))
+
+ifeq ($(CONFIG_KSU_SUSFS), y)
+$(info -- $(REPO_NAME): using SUSFS_INLINE_HOOK)
+else ifeq ($(CONFIG_KSU_HACK_ARM64_BRANCH_LINK), y)
+$(info -- $(REPO_NAME): using ARM64_BRANCH_LINK)
+else ifeq ($(CONFIG_KSU_TAMPER_SYSCALL_TABLE), y)
+$(info -- $(REPO_NAME): using TAMPER_SYSCALL_TABLE)
+else ifeq ($(CONFIG_KSU_KPROBES_KSUD), y)
+$(info -- $(REPO_NAME): using KPROBES_KSUD)
+else
+$(info -- $(REPO_NAME): using Unknown)
+endif
+
+# KPM is only built on 5.10+; older kernels compile it out regardless of
+# CONFIG_KPM (see KSU_CAN_USE_KPM in kernel_compat.h).
+ifeq ($(CONFIG_KPM), y)
+ifeq ($(KERNEL_TYPE), GKI 2.0)
+$(info -- KPM is enabled)
+else
+$(info -- KPM is disabled: requires Linux 5.10+)
+endif
+else
+$(info -- KPM is disabled)
+endif
+
+
+# compliant to last upstream kernel change as of 96770df
+
+KSU_PACKAGE_NAME := com.sukisu.nova
+KSU_EXPECTED_SIZE := 0x35c
+KSU_EXPECTED_HASH := 947ae944f3de4ed4c21a7e4f7953ecf351bfa2b36239da37a34111ad29993eef
+
+$(info -- KernelSU Manager package name: $(KSU_PACKAGE_NAME))
+$(info -- KernelSU Manager signature size: $(KSU_EXPECTED_SIZE))
+$(info -- KernelSU Manager signature hash: $(KSU_EXPECTED_HASH))
+
+CFLAGS_init.o += -DKSU_PACKAGE_NAME=\"$(KSU_PACKAGE_NAME)\"
+CFLAGS_init.o += -DEXPECTED_SIZE=$(KSU_EXPECTED_SIZE)
+CFLAGS_init.o += -DEXPECTED_HASH=\"$(KSU_EXPECTED_HASH)\"
+
+ifeq ($(shell grep -q " current_sid(void)" $(srctree)/security/selinux/include/objsec.h; echo $$?),0)
+CFLAGS_init.o += -DKSU_COMPAT_HAS_CURRENT_SID
+endif
+
+ifeq ($(shell grep -q "struct selinux_state " $(srctree)/security/selinux/include/security.h; echo $$?),0)
+CFLAGS_init.o += -DKSU_COMPAT_HAS_SELINUX_STATE
+endif
+
+# 5.10+ selinux_policy (and vendor backports): policy is an RCU protected
+# immutable object guarded by policy_mutex. Probe for the struct itself, not
+# for policy_mutex alone: a tree can carry one without the other.
+KSU_HAVE_SELINUX_POLICY_STRUCT := $(shell grep -q "struct selinux_policy {" $(srctree)/security/selinux/ss/services.h 2>/dev/null && echo y)
+ifeq ($(KSU_HAVE_SELINUX_POLICY_STRUCT),)
+KSU_HAVE_SELINUX_POLICY_STRUCT := $(shell grep -q "struct mutex policy_mutex" $(srctree)/security/selinux/include/security.h 2>/dev/null && echo y)
+endif
+ifeq ($(KSU_HAVE_SELINUX_POLICY_STRUCT),y)
+CFLAGS_init.o += -DKSU_COMPAT_HAS_SELINUX_POLICY_STRUCT
+endif
+
+# very old trees define policy_rwlock as a global symbol, so a direct extern
+# reference links. Stock trees keep it file static, see the kallsyms fallback.
+ifeq ($(shell grep -q "^DEFINE_RWLOCK(policy_rwlock);" $(srctree)/security/selinux/ss/services.c 2>/dev/null; echo $$?),0)
+CFLAGS_init.o += -DKSU_COMPAT_HAS_EXPORTED_POLICY_RWLOCK
+endif
+
+ifeq ($(shell grep -q "^u32 latest_granting;" $(srctree)/security/selinux/ss/services.c 2>/dev/null; echo $$?),0)
+CFLAGS_init.o += -DKSU_COMPAT_HAS_GLOBAL_LATEST_GRANTING
+endif
+
+# UL, look for iterate_dir on ‎fs/readdir.c
+ifeq ($(shell grep -q "^int iterate_dir" $(srctree)/fs/readdir.c 2>/dev/null; echo $$?),0)
+$(info -- KernelSU/compat: iterate_dir found!)
+CFLAGS_init.o += -DKSU_HAS_ITERATE_DIR
+endif
+
+ifeq ($(shell grep -q "struct type_datum \*\*type_val_to_struct;" $(srctree)/security/selinux/ss/policydb.h; echo $$?),0)
+CFLAGS_init.o += -DKSU_TYPE_VAL_TO_STRUCT
+endif
+
+# half-assed-backport from 5.1
+ifeq ($(shell grep -q "struct type_datum \*\*type_val_to_struct_array;" $(srctree)/security/selinux/ss/policydb.h; echo $$?),0)
+CFLAGS_init.o += -DKSU_TYPE_VAL_TO_STRUCT_ARRAY
+endif
+
+# branch link hook vfs_statx, this newer version uses struct filename
+ifeq ($(shell grep "int vfs_statx" $(srctree)/fs/stat.c 2>/dev/null | grep -q "struct filename" 2>/dev/null; echo $$?),0)
+# $(info -- KernelSU/compat: vfs_statx has struct filename argument!)
+CFLAGS_init.o += -DKSU_HAS_VFS_STATX2
+endif
+
+# branch link hook, do_faccessat
+ifeq ($(shell grep "long do_faccessat" $(srctree)/fs/open.c 2>/dev/null | grep -q "flags" 2>/dev/null; echo $$?),0)
+# $(info -- KernelSU/compat: do_faccessat has flags argument!)
+CFLAGS_init.o += -DKSU_HAS_FACCESSAT2
+endif
+
+# UL, look for read_iter on f_op struct
+ifeq ($(shell grep -q "read_iter" $(srctree)/include/linux/fs.h 2>/dev/null; echo $$?),0)
+$(info -- KernelSU/compat: f_op->read_iter found!)
+CFLAGS_init.o += -DKSU_HAS_FOP_READ_ITER
+endif
+
+# KPM
+# Vendor backports may change these fields independently of LINUX_VERSION_CODE.
+# Inspect the actual target source header, not the host kernel or KMI label.
+ksu_netlink_cfg := $(shell sed -n '/struct netlink_kernel_cfg {/,/^};/p' $(srctree)/include/linux/netlink.h)
+ifneq ($(findstring cb_mutex,$(ksu_netlink_cfg)),)
+ccflags-y += -DKSU_NETLINK_CFG_HAS_CB_MUTEX=1
+endif
+ifneq ($(findstring compare,$(ksu_netlink_cfg)),)
+ccflags-y += -DKSU_NETLINK_CFG_HAS_COMPARE=1
+endif
+
+CFLAGS_init.o += $(call cc-option, -Wno-declaration-after-statement)
+CFLAGS_init.o += $(call cc-option, -Wno-implicit-function-declaration)
+CFLAGS_init.o += $(call cc-option, -Wno-missing-prototypes)
+CFLAGS_init.o += $(call cc-option, -Wno-strict-prototypes)
+CFLAGS_init.o += $(call cc-option, -Wno-int-conversion)
+CFLAGS_init.o += $(call cc-option, -Wno-int-to-pointer-cast)
+CFLAGS_init.o += $(call cc-option, -Wno-pointer-to-int-cast)
+CFLAGS_init.o += $(call cc-option, -Wno-unused-variable)
+CFLAGS_init.o += $(call cc-option, -Wno-unused-function)
+CFLAGS_init.o += $(call cc-option, -Wno-unused-label)
+CFLAGS_init.o += $(call cc-option, -Wno-format)
+CFLAGS_init.o += $(call cc-option, -Wno-macro-redefined)
+CFLAGS_init.o += $(call cc-option, -Wno-incompatible-pointer-types-discards-qualifiers)
+CFLAGS_init.o += $(call cc-option, -Wno-discarded-qualifiers)
+CFLAGS_init.o += $(call cc-option, -Wno-deprecated-octal-literals)
+CFLAGS_init.o += $(call cc-option, -Wno-constant-logical-operand)
+CFLAGS_init.o += $(call cc-option, -Wno-alloca)
+
+# dont be too strict
+CFLAGS_REMOVE_init.o += -Werror
+
+# so we can see stack use atleast, as we disable all stack safety here
+CFLAGS_init.o += $(call cc-option, -Wframe-larger-than=1024)
+
+# to make sure we can use builtins
+CFLAGS_REMOVE_init.o += -fno-builtin
+
+# Os to O2, we dont care for anything else. O3 vs O2 codegen on hotpath is same.
+ifeq ($(CONFIG_CC_OPTIMIZE_FOR_SIZE),y)
+CFLAGS_REMOVE_init.o += -Oz
+CFLAGS_REMOVE_init.o += -Os
+CFLAGS_init.o += -O2
+endif
+
+# attempt to enable gnu11 up to gnu2y
+# we skip gnu2x here due to its inconsistency
+CFLAGS_init.o += $(call cc-option, -std=gnu11)
+CFLAGS_init.o += $(call cc-option, -std=gnu17)
+CFLAGS_init.o += $(call cc-option, -std=gnu23)
+CFLAGS_init.o += $(call cc-option, -std=gnu2y)
+
+#ifeq ($(shell $(CC) -v 2>&1 | grep -q 'clang'; echo $$?),0)
+# $(info -- KernelSU/CC: clang!)
+#endif
+
+# always inline atomics
+# clang and gcc CAN try to drop a runtime C11 atomics detector
+# https://github.com/llvm/llvm-project/blob/main/llvm/test/CodeGen/AArch64/atomic-ops.ll
+# however this is problematic to us as those cannot be linked to the kernel (e.g. __aarch64_cas4_acq, __aarch64_cas4_rel)
+# so for LKM they just get plain ARMv8.0 atomics, not LSE / LSE2, even when the device is capable of LSE.
+ifeq ($(CONFIG_ARM64),y)
+CFLAGS_init.o += $(call cc-option, -mno-outline-atomics)
+endif
+
+# Optional: for LKM users, I recommend users to build it themselves with optimizations.
+# you can get optimized codegen especially around atomics.
+# hint: decode your own /proc/cpuinfo and check it here https://github.com/llvm/llvm-project/blob/main/llvm/lib/TargetParser/Host.cpp
+# comment it out and put your cpu / arch here
+# CFLAGS_init.o += -mcpu=cortex-a76 -mtune=cortex-a76
+
+ifneq ($(CONFIG_KSU_DEBUG),y)
+# strip, remove tracing / profiling
+# comment out if proper backtrace is needed
+CFLAGS_init.o += -g0 -fno-unwind-tables -fno-asynchronous-unwind-tables -fomit-frame-pointer
+CFLAGS_init.o += $(call cc-option, -momit-leaf-frame-pointer)
+
+# no profiling
+CFLAGS_REMOVE_init.o += $(CC_FLAGS_FTRACE)
+CFLAGS_REMOVE_init.o += -pg
+
+# no need for stack init
+CFLAGS_REMOVE_init.o += -ftrivial-auto-var-init=pattern
+CFLAGS_REMOVE_init.o += -ftrivial-auto-var-init=zero
+CFLAGS_REMOVE_init.o += -enable-trivial-auto-var-init-zero-knowing-it-will-be-removed-from-clang
+
+# if cflags can be macro'd, this will be called 'TRUST_ME'
+CFLAGS_init.o += -fno-stack-protector -fno-stack-check
+CFLAGS_REMOVE_init.o += -fsanitize=shadow-call-stack
+endif # CONFIG_KSU_DEBUG
+
+## For susfs stuff ##
+ifeq ($(shell test -e $(srctree)/fs/susfs.c; echo $$?),0)
+$(eval SUSFS_VERSION=$(shell cat $(srctree)/include/linux/susfs.h | grep -E '^#define SUSFS_VERSION' | cut -d' ' -f3 | sed 's/"//g'))
+$(info )
+$(info -- SUSFS_VERSION: $(SUSFS_VERSION))
+else
+$(info -- You have not integrated susfs in your kernel yet.)
+$(info -- Read: https://gitlab.com/simonpunk/susfs4ksu)
+ifeq ($(CONFIG_KSU_SUSFS),y)
+$(warning -- CONFIG_KSU_SUSFS is enabled but $(srctree)/fs/susfs.c does not exist, build will fail)
+endif
+endif
+
+# Keep a new line here!! Because someone may append config

@@ -11,7 +11,7 @@
  */
 
 /*
- * Old-kernel additions for slow_avc_audit_defs.h, kept in this file so the
+ * Old-kernel additions for avc_audit.h, kept in this file so the
  * upstream header only needs a one-line include and a single extra _Generic
  * entry:
  *
@@ -24,10 +24,10 @@
  *    kernel text with the kernel's own patch_text().
  */
 
-#ifndef __KSU_H_SLOW_AVC_AUDIT_PORT
-#define __KSU_H_SLOW_AVC_AUDIT_PORT
+#ifndef __KSU_H_AVC_AUDIT_PORT
+#define __KSU_H_AVC_AUDIT_PORT
 
-#include "../feature/avc_spoof.h"
+#include "avc_spoof.h"
 
 /*
  * avc_spoof owns its own SIDs and enable switch. When the avc_has_perm*
@@ -308,4 +308,4 @@ static void ksu_init_slow_avc_audit_hook(void)
 
 #endif /* CONFIG_ARM && CONFIG_AUDIT && CONFIG_KALLSYMS && !KPROBES */
 
-#endif /* __KSU_H_SLOW_AVC_AUDIT_PORT */
+#endif /* __KSU_H_AVC_AUDIT_PORT */

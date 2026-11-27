@@ -11,8 +11,8 @@
  *
  */
 
-#ifndef __KSU_H_KALLSYMS_COMMON
-#define __KSU_H_KALLSYMS_COMMON
+#ifndef __KSU_H_KALLSYMS
+#define __KSU_H_KALLSYMS
 
 // kallsyms_lookup_name / sprint_symbol hacky AF symbol bruteforce
 // WARNING: use only when needed! brittle code!
@@ -534,4 +534,4 @@ static void dotted_kallsyms_destroy_hash_array(void)
 #undef HASH_ARRAY_USER2
 #undef TOTAL_HASH_ARRAY_USERS
 
-#endif // __KSU_H_KALLSYMS_COMMON
+#endif // __KSU_H_KALLSYMS

@@ -11,10 +11,10 @@
  *
  */
 
-#ifndef __KSU_H_SLOW_AVC_AUDIT_HOOK
-#define __KSU_H_SLOW_AVC_AUDIT_HOOK
+#ifndef __KSU_H_AVC_AUDIT
+#define __KSU_H_AVC_AUDIT
 
-#include "../feature/avc_spoof.h"
+#include "avc_spoof.h"
 
 static u32 priv_app_sid __read_mostly = 0;
 
@@ -63,7 +63,7 @@ static void ksu_selinux_wait_sids(void)
 		msleep(500);
 }
 
-#include "slow_avc_audit_port.h"
+#include "avc_audit_port.h"
 
 #if defined(CONFIG_AUDIT) && defined(CONFIG_ARM64) && defined(CONFIG_KALLSYMS)
 
@@ -209,7 +209,7 @@ static void ksu_init_slow_avc_audit_hook(void)
 	/* doesnt really matter if this fails, 0 is handled below */
 	ksu_selinux_wait_sids();
 }
-#endif /* arm32 patched from slow_avc_audit_port.h */
+#endif /* arm32 patched from avc_audit_port.h */
 #endif
 
-#endif // __KSU_H_SLOW_AVC_AUDIT_HOOK
+#endif // __KSU_H_AVC_AUDIT

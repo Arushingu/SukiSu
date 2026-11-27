@@ -1,4 +1,32 @@
 # Quirks / Adaptations
+
+## layout
+
+The tree is split the same way as the main branch's `kernel/`:
+
+- `core/` — module entry: `core/init.c`, the single translation unit that
+  includes every other `.c` in build order.
+- `include/` — shared headers (`arch.h`, `klog.h`, `ksu.h`, `util.h`,
+  `prelude.h`); `include/uapi` is a symlink to the repo-root `uapi/`.
+- `compat/` — backported kernel headers for old kernels.
+- `external/` — vendored third-party code (`chibihash64.h`).
+- `hook/` — hooking: `lsm/` strategies, `arm/` + `arm64/` arch backends,
+  shared `kprobes.h`, `syscall_table.h`, `vmap_patch.h`, `setuid_hook.c`.
+- `infra/` — generic plumbing (event queue, file wrapper, mount ns, kallsyms).
+- `feature/` — user-visible features and their toggles.
+- `manager/`, `policy/` — manager identity/app signing, allowlist and profiles.
+- `preinit/` — first-stage runner and its embedded blob.
+- `runtime/` — boot events and ksud integration.
+- `selinux/` — policy loading, rules and inode handling.
+- `sulog/` — event log plus the ring buffer used by sucompat.
+- `supercall/` — syscall entry, permission checks, dispatch, legacy toolkit.
+- `extension/` — optional extensions (kpm, susfs, spoofing).
+- `legacy/` — unreferenced experiments kept for reference; never built.
+
+Unity build rules: add new `.c` files to `core/init.c` at the right point
+(order matters), and write includes relative to `kernel/` (Kbuild passes
+`-I$(KSU_KERNEL_DIR)`).
+
 ## differences
 
 ### C-style

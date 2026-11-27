@@ -7,7 +7,7 @@
  * The kprobe below is only one of the entry points. Kernels without
  * CONFIG_KPROBES (KPROBES is a Kconfig option, not a version gate: it exists
  * on arm32 since 2.6 and on arm64 since 4.3) are covered through
- * downstream/slow_avc_audit_defs.h instead: arm64 redirects the
+ * feature/avc_audit.h instead: arm64 redirects the
  * avc_has_perm* call sites, arm32 patches every bl/b to slow_avc_audit with
  * the kernel's patch_text(), and both paths call ksu_avc_spoof_rewrite_tsid().
  * A manual hook can also call ksu_slow_avc_audit() on other configs.
@@ -22,7 +22,7 @@ static bool ksu_avc_spoof_enabled = true;
 static bool boot_completed;
 
 /*
- * Shared with downstream/slow_avc_audit_defs.h. On ARM64 builds where that
+ * Shared with feature/avc_audit.h. On ARM64 builds where that
  * hook rewrites the avc_has_perm* call sites with arm64_bl_patch(), the calls
  * no longer reach slow_avc_audit(), so the kprobe below never fires. Let the
  * redirected handler honor this feature too, otherwise avc_spoof is a no-op
@@ -175,7 +175,7 @@ void ksu_avc_spoof_enable(void)
 #else
     /*
      * No kprobe available. The SIDs above still feed the shared
-     * slow_avc_audit hook in downstream/slow_avc_audit_defs.h: the arm64
+     * slow_avc_audit hook in feature/avc_audit.h: the arm64
      * avc_has_perm* call-site patch, or the arm32 bl/b call-site patch,
      * both installed when the selinux_hide init thread runs. Other
      * kernels fall back to a manual hook.

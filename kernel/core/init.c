@@ -18,7 +18,7 @@
 #endif
 #endif // MODULE
 
-#include "kernel_includes.h"
+#include "include/prelude.h"
 
 // selinux includes
 #include "avc_ss.h"
@@ -79,33 +79,33 @@
 #endif
 
 // syscall table defs and patcher
-#include "downstream/syscall_table_common.h"
-#include "downstream/vmap_patch.h"
+#include "hook/syscall_table.h"
+#include "hook/vmap_patch.h"
 
 #ifdef CONFIG_KALLSYMS
 #include "external/chibihash64.h"
-#include "downstream/kallsyms_common.h"
+#include "infra/kallsyms.h"
 #else
 #define find_kernel_symbol_exact(...) ({ 0x0; })
 #define ksu_lookup_kernel_symbols(...) ({ -ENOSYS; })
 #endif
 
 #ifdef CONFIG_ARM64
-#include "downstream/arm64_branch_patch.h"
-#include "downstream/arm64_syscall_table_mirror.h"
-#include "downstream/arm64_tiny_trampoline.h"
+#include "hook/arm64/branch_patch.h"
+#include "hook/arm64/syscall_table_mirror.h"
+#include "hook/arm64/tiny_trampoline.h"
 #endif
 
 #ifdef CONFIG_KPROBES
-#include "downstream/kprobes_common.h"
+#include "hook/kprobes.h"
 #endif
 
-#include "downstream/slow_avc_audit_defs.h"
-#include "downstream/tiny_sulog.h"
-#include "downstream/toolkit.h"
+#include "feature/avc_audit.h"
+#include "sulog/ring.h"
+#include "supercall/toolkit.h"
 
 #ifdef CONFIG_KSU_HOSTSREDIRECT
-#include "downstream/ksu_hostsredirect.h"
+#include "feature/hosts_redirect.h"
 #endif
 
 #include "extension/extension.h"
@@ -188,14 +188,14 @@
 
 #ifdef CONFIG_KSU_LSM_SECURITY_HOOKS
 	#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 8, 0) || defined(LSM_USES_BRANCH_LINK)
-	#include "hook/lsm_hooks_static.c"
+	#include "hook/lsm/static.c"
 	#elif LINUX_VERSION_CODE >= KERNEL_VERSION(4, 2, 0)
-	#include "hook/lsm_hooks_list.c"
+	#include "hook/lsm/list.c"
 	#else
-	#include "hook/lsm_hooks_ultralegacy.c"
+	#include "hook/lsm/ultralegacy.c"
 	#endif
 #else
-	#include "hook/lsm_hooks_manual.c"
+	#include "hook/lsm/manual.c"
 #endif
 
 #include "selinux/selinux.c"
@@ -204,17 +204,17 @@
 
 #ifdef CONFIG_KSU_TAMPER_SYSCALL_TABLE
 #ifdef CONFIG_ARM64
-	#include "hook/syscall_table_hook_arm64.c"
+	#include "hook/arm64/syscall_table.c"
 #elif defined(CONFIG_ARM)
-	#include "hook/syscall_table_hook_arm.c"
+	#include "hook/arm/syscall_table.c"
 #endif
 #endif /* CONFIG_KSU_TAMPER_SYSCALL_TABLE */
 
 #ifdef CONFIG_KSU_HACK_ARM64_BRANCH_LINK
 #undef syscall_table_sucompat_enable
 #undef syscall_table_sucompat_disable
-#include "hook/syscall_table_hook_arm64.c"
-#include "hook/branch_link_hook_arm64.c"
+#include "hook/arm64/syscall_table.c"
+#include "hook/arm64/branch_link.c"
 #endif
 
 // track backports and other quirks here

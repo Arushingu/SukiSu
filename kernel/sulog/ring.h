@@ -11,8 +11,8 @@
  *
  */
 
-#ifndef __KSU_H_TINY_SULOG
-#define __KSU_H_TINY_SULOG
+#ifndef __KSU_H_SULOG_RING
+#define __KSU_H_SULOG_RING
 
 // fast, lockless, partially inconsistent, half assed event-ringbuffer for su_compat
 // more than good enough w/ all teh atomic drama happening
@@ -155,4 +155,4 @@ static noinline int send_sulog_dump(void __user *uptr)
 	return 0;
 }
 
-#endif // __KSU_H_TINY_SULOG
+#endif // __KSU_H_SULOG_RING

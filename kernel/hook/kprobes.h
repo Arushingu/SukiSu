@@ -1,5 +1,5 @@
-#ifndef __KSU_H_KPROBES_COMMON
-#define __KSU_H_KPROBES_COMMON
+#ifndef __KSU_H_KPROBES
+#define __KSU_H_KPROBES
 
 // heapified kprobe registration, copied from upstream
 static struct kprobe *init_kprobe(const char *name, kprobe_pre_handler_t handler)
@@ -33,5 +33,5 @@ static void destroy_kprobe(struct kprobe **kp_ptr)
 	*kp_ptr = nullptr;
 }
 
-#endif // __KSU_H_KPROBES_COMMON
+#endif // __KSU_H_KPROBES
 

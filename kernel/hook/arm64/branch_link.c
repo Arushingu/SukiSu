@@ -16,7 +16,7 @@
 #endif
 
 /**
- *  branch_link_hook_arm64.c - inline callsite hooking for ARM64
+ *  branch_link.c - inline callsite hooking for ARM64
  *
  *  tested to work on:
  *	- 3.10 ~ 4.14 (partially, no do_faccessat)

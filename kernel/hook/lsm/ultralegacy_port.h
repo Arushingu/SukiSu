@@ -11,7 +11,7 @@
  */
 
 /*
- * Old-kernel mount_hide layer for lsm_hooks_ultralegacy.c, kept in this file
+ * Old-kernel mount_hide layer for ultralegacy.c, kept in this file
  * so the upstream hook file only needs a one-line include and a couple of
  * call-site tweaks.
  *
@@ -23,8 +23,8 @@
  * chained, so no LSM check is lost.
  */
 
-#ifndef __KSU_H_LSM_HOOKS_ULTRALEGACY_PORT
-#define __KSU_H_LSM_HOOKS_ULTRALEGACY_PORT
+#ifndef __KSU_H_LSM_ULTRALEGACY_PORT
+#define __KSU_H_LSM_ULTRALEGACY_PORT
 
 static int ksu_file_permission_mount(struct file *file, int mask)
 {
@@ -50,4 +50,4 @@ static void ksu_restore_file_permission_mount(void)
 		__func__, ret);
 }
 
-#endif /* __KSU_H_LSM_HOOKS_ULTRALEGACY_PORT */
+#endif /* __KSU_H_LSM_ULTRALEGACY_PORT */
