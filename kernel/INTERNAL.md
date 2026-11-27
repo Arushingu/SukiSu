@@ -4,8 +4,10 @@
 
 The tree is split the same way as the main branch's `kernel/`:
 
-- `core/` — module entry: `core/init.c`, the single translation unit that
-  includes every other `.c` in build order.
+- `core/` — module entry: `core/init.c` is the single translation unit;
+  `core/unity.h` lists every included source in build order, `core/boot.c`
+  holds feature registration and build info, and `core/module.c` holds the
+  LKM entry plus module metadata.
 - `include/` — shared headers (`arch.h`, `klog.h`, `ksu.h`, `util.h`,
   `prelude.h`); `include/uapi` is a symlink to the repo-root `uapi/`.
 - `compat/` — backported kernel headers for old kernels.
