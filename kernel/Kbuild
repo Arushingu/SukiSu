@@ -104,7 +104,6 @@ else
 $(info -- KPM is disabled)
 endif
 
-
 # compliant to last upstream kernel change as of 96770df
 
 KSU_PACKAGE_NAME := com.sukisu.nova
@@ -284,5 +283,11 @@ ifeq ($(CONFIG_KSU_SUSFS),y)
 $(warning -- CONFIG_KSU_SUSFS is enabled but $(srctree)/fs/susfs.c does not exist, build will fail)
 endif
 endif
+
+# Newer kbuild names per-object flags after the target stem ("core/init"),
+# older kbuild names them after the basetarget ("init"). Mirror both so the
+# unity object keeps its version/config macros across 3.x and 4.19+.
+CFLAGS_core/init.o := $(CFLAGS_init.o)
+CFLAGS_REMOVE_core/init.o := $(CFLAGS_REMOVE_init.o)
 
 # Keep a new line here!! Because someone may append config

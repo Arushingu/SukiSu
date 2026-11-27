@@ -10,7 +10,8 @@ The tree is split the same way as the main branch's `kernel/`:
   `prelude.h`); `include/uapi` is a symlink to the repo-root `uapi/`.
 - `compat/` — backported kernel headers for old kernels.
 - `external/` — vendored third-party code (`chibihash64.h`).
-- `hook/` — hooking: `lsm/` strategies, `arm/` + `arm64/` arch backends,
+- `hook/` — hooking: `lsm/` strategies (`common.h` holds the shared handlers,
+  each backend only installs), `arm/` + `arm64/` arch backends,
   shared `kprobes.h`, `syscall_table.h`, `vmap_patch.h`, `setuid_hook.c`.
 - `infra/` — generic plumbing (event queue, file wrapper, mount ns, kallsyms).
 - `feature/` — user-visible features and their toggles.
@@ -47,9 +48,12 @@ Unity build rules: add new `.c` files to `core/init.c` at the right point
 ### hooking
 - wired up for aarch64 and armeabi, k3.0 ~ mainline (7.2 as of current)
 - prefer syscalls and LSM always
-- syscall table hooking is implemented
-- ARM64 'branch-link', callsite inline hooking support for sucompat and 6.8+ LSM.
-- real-deal-but-brittle kallsyms bruteforcer to hunt ksyms.
+- syscall table hooking remains the fallback; ARM64 callsite inline hooking
+  takes over execve/faccessat/newfstatat when kallsyms is available.
+- LSM handlers live once in `hook/lsm/common.h`; the version-specific backends
+  (`ultralegacy`, `list`, `static`) only swap the dispatch slot or callsite.
+- `security_file_permission` is the single read/write choke point: it carries
+  the init.rc read hook and mount_hide, so `sys_read` is not hooked anymore.
 - manual hooking is still supported and will be kept forever.
 
 ### sucompat
@@ -58,10 +62,10 @@ Unity build rules: add new `.c` files to `core/init.c` at the right point
 - sucompat gate is tweaked too
 
 ### LSM framework
-- pure function pointer on sub 6.8
-- 3.x LSM scans the whole kernel to hunt for selinux_ops.
-- 4.2 ~ 6.8 relies on first list member hijack.
-- 6.8+ LSM relies on branch link hooking. ARM64 only.
+- one handler set in `hook/lsm/common.h`; only the install mechanism changes
+- 3.x replaces the `selinux_ops` function pointers; no kallsyms required.
+- 4.2 ~ 6.8 hijacks the first `security_hook_heads` list node.
+- 6.8+ patches the `security_*` call site; ARM64 + kallsyms only.
 - manual hooking also available.
 #### task_fix_setuid LSM
 - upstream was on this before
@@ -77,9 +81,9 @@ Unity build rules: add new `.c` files to `core/init.c` at the right point
 - throne_tracker's first run is synchronous by default due to FDE/FBEv1
 - kthreaded on successive runs
 #### security_file_permission LSM
-- we use this to avoid hooking sys_read for manual hooks
+- the single read/write choke point; carries both init.rc read and mount_hide
 - after all we just need file pointer
-- however if theres syscall table hook, we hook it on there instead
+- sys_read no longer has a hook of its own
 - we also use this for "second stage apply" instead of execve_ksud
 
 ### selinux_hide

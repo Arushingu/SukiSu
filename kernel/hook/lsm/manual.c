@@ -35,7 +35,7 @@ int ksu_bprm_check(struct linux_binprm *bprm)
 
 int ksu_file_permission(struct file *file, int mask)
 {
-#if !defined(CONFIG_KSU_TAMPER_SYSCALL_TABLE) && !defined(CONFIG_KSU_SUSFS)
+#ifndef CONFIG_KSU_SUSFS
 #ifdef KSU_CAN_USE_JUMP_LABEL
 	if (static_branch_likely(&ksud_vfs_read_key))
 		ksu_install_rc_hook(file);

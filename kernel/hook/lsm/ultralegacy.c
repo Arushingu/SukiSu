@@ -15,75 +15,7 @@
 
 static uintptr_t selinux_ops_addr = 0x0;
 
-static int (*orig_setprocattr)(struct task_struct *p, char *name, void *value, size_t size) __read_mostly = nullptr;
-static int ksu_setprocattr(struct task_struct *p, char *name, void *value, size_t size)
-{
-	int ret = ksu_hide_setprocattr_inline(name, value, size);
-	if (ret)
-		return ret;
-	return orig_setprocattr(p, name, value, size);
-}
-
-static int (*orig_inode_setxattr)(struct dentry *dentry, const char *name, const void *value, size_t size, int flags) __read_mostly = nullptr;
-static int ksu_inode_setxattr(struct dentry *dentry, const char *name, const void *value, size_t size, int flags)
-{
-	int ret = ksu_hide_setxattr_inline(name, value, size);
-	if (ret)
-		return ret;
-	return orig_inode_setxattr(dentry, name, value, size, flags);
-}
-
-static int (*orig_inode_rename) (struct inode *old_dir, struct dentry *old_dentry,
-			     struct inode *new_dir, struct dentry *new_dentry) __read_mostly = nullptr;
-static int ksu_inode_rename(struct inode *old_inode, struct dentry *old_dentry,
-			    struct inode *new_inode, struct dentry *new_dentry)
-{
-	ksu_rename_observer(old_dentry, new_dentry);
-	return orig_inode_rename(old_inode, old_dentry, new_inode, new_dentry);
-}
-
-static int (*orig_task_fix_setuid) (struct cred *new, const struct cred *old, int flags) __read_mostly = nullptr;
-static int ksu_task_fix_setuid(struct cred *new, const struct cred *old, int flags)
-{
-#ifndef CONFIG_KSU_SUSFS
-	// see sys_setresuid
-	if (flags == LSM_SETID_RES)
-		ksu_handle_setresuid_cred(new, old);
-#endif
-
-	return orig_task_fix_setuid(new, old, flags);
-}
-
-static int (*orig_file_permission) (struct file *file, int mask) __read_mostly = nullptr;
-
-#include "ultralegacy_port.h"
-
-static int ksu_file_permission(struct file *file, int mask)
-{
-	if (unlikely(ksu_vfs_read_hook))
-		ksu_install_rc_hook(file);
-
-	return ksu_file_permission_mount(file, mask);
-}
-
-static int (*orig_bprm_set_creds)(struct linux_binprm *bprm) __read_mostly = nullptr;
-static int ksu_bprm_set_creds(struct linux_binprm *bprm)
-{
-	if (!is_init(current_cred()))
-		goto bprm_set_creds;
-
-	if (!bprm->filename)
-		goto bprm_set_creds;
-
-	if (!!strcmp(bprm->filename, "/data/adb/ksud"))
-		goto bprm_set_creds;
-
-	pr_info("bprm_set_creds: escape init executing %s with pid: %d\n", bprm->filename, current->pid);
-	escape_to_root_forced(); // give this context all permissions
-
-bprm_set_creds:
-	return orig_bprm_set_creds(bprm);
-}
+#include "common.h"
 
 static __nocfi bool verify_selinux_cred_free(void *fn_ptr)
 {
@@ -306,7 +238,7 @@ do {												\
 	struct security_operations *ops = (struct security_operations *)selinux_ops_addr;	\
 	if (!ops) break;									\
 	pr_info("LSM: Initializing hook for %s -> %s\n", #lsm_name, #hook_fn);			\
-	patch_ptr_slot_kick_cpu((void **)&orig_##lsm_name, (void *)ops->lsm_name);		\
+	patch_ptr_slot_kick_cpu((void **)&lsm_name##_fn, (void *)ops->lsm_name);		\
 	pr_info("LSM: %s: slot: 0x%lx hook: 0x%lx\n", 						\
 		#lsm_name, (uintptr_t)&ops->lsm_name, (uintptr_t)ops->lsm_name);		\
 	print_lsm_symbol((uintptr_t)ops->lsm_name, (uintptr_t)hook_fn);				\
@@ -318,24 +250,15 @@ do {												\
 #define LSM_HACK_RESTORE(lsm_name)								\
 do {												\
 	struct security_operations *ops = (struct security_operations *)selinux_ops_addr;	\
-	if (!ops || !orig_##lsm_name) break;							\
+	if (!ops || !lsm_name##_fn) break;							\
 	pr_info("LSM: Restoring hook for %s\n", #lsm_name);					\
 	pr_info("LSM: %s: slot: 0x%lx hook: 0x%lx\n", 						\
 		#lsm_name, (uintptr_t)&ops->lsm_name, (uintptr_t)ops->lsm_name);		\
-	print_lsm_symbol((uintptr_t)ops->lsm_name, (uintptr_t)orig_##lsm_name);			\
-	int ret = patch_ro_slot((uintptr_t)&ops->lsm_name, (uintptr_t)orig_##lsm_name);		\
+	print_lsm_symbol((uintptr_t)ops->lsm_name, (uintptr_t)lsm_name##_fn);			\
+	int ret = patch_ro_slot((uintptr_t)&ops->lsm_name, (uintptr_t)lsm_name##_fn);		\
 	pr_info("LSM: %s: slot: 0x%lx hook: 0x%lx ret: %d\n", 					\
 		#lsm_name, (uintptr_t)&ops->lsm_name, (uintptr_t)ops->lsm_name, ret);		\
 } while (0)
-
-static int ksu_restore_file_permission(void *data)
-{
-	set_user_nice(current, 19); // low prio
-	while (*(volatile bool *)&ksu_vfs_read_hook)
-		msleep(5000);
-	ksu_restore_file_permission_mount();
-	return 0;
-}
 
 static int ksu_restore_bprm_set_creds(void *data)
 {
@@ -370,19 +293,10 @@ static inline void ksu_register_lsm_hook(void)
 	LSM_HACK_INIT(bprm_set_creds, ksu_bprm_set_creds);
 	kthread_run(ksu_restore_bprm_set_creds, NULL, "kthread");
 
-	LSM_HACK_INIT(setprocattr, ksu_setprocattr);
-	LSM_HACK_INIT(inode_setxattr, ksu_inode_setxattr);
+	LSM_HACK_INIT(setprocattr, ksu_setprocattr_overloaded);
+	LSM_HACK_INIT(inode_setxattr, ksu_inode_setxattr_overloaded);
 
-#if !defined(CONFIG_KSU_TAMPER_SYSCALL_TABLE) && !defined(CONFIG_KSU_HACK_ARM64_BRANCH_LINK) && !defined(CONFIG_KSU_SUSFS)
 	LSM_HACK_INIT(file_permission, ksu_file_permission);
-#ifndef CONFIG_KSU_SUSFS
-	kthread_run(ksu_restore_file_permission, nullptr, "kthread");
-#endif
-#else
-	/* read hook lives in the syscall table / branch link / SUSFS inline hook;
-	 * only mount_hide here */
-	LSM_HACK_INIT(file_permission, ksu_file_permission_mount);
-#endif
 }
 
 static void __init ksu_lsm_hook_init(void)

@@ -396,7 +396,8 @@ static noinline void ksu_install_rc_hook(struct file *file)
 	return;
 }
 
-// for sys_read kp / syscall table
+#ifdef CONFIG_KSU_SUSFS
+// SUSFS fs/read_write.c inline hook helper
 static noinline void ksu_handle_sys_read_fd(unsigned int fd)
 {
 	if (likely(!ksu_vfs_read_hook))
@@ -410,7 +411,6 @@ static noinline void ksu_handle_sys_read_fd(unsigned int fd)
 	fput(file);
 }
 
-#ifdef CONFIG_KSU_SUSFS
 /* SUSFS fs/read_write.c inline hook: SYSCALL_DEFINE3(read, ...) */
 void ksu_handle_sys_read(unsigned int fd)
 {

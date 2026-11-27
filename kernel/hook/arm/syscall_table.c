@@ -25,7 +25,6 @@
 #define __ARMEABI_faccessat	334
 #define __ARMEABI_fstatat64	327
 #define __ARMEABI_fstat64	197
-#define __ARMEABI_read		3
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 19, 0)
 
@@ -96,15 +95,6 @@ asmlinkage long hook_armeabi_fstat64_ret(const struct pt_regs *regs)
 	long ret = sys_fstat64(regs);
 	ksu_handle_fstat64_ret(fd, statbuf);
 	return ret;
-}
-
-static syscall_fn_t armeabi_read __read_mostly = nullptr;
-asmlinkage long hook_armeabi_read(const struct pt_regs *regs)
-{
-	unsigned int fd = (unsigned int)regs->regs[0];	
-
-	ksu_handle_sys_read_fd(fd);
-	return sys_read(regs);
 }
 
 #else // END OF 4.19+ SYSCALL HANDLERS
@@ -196,13 +186,6 @@ asmlinkage long hook_armeabi_fstat64_ret(unsigned long fd, struct stat64 __user 
 	return ret;
 }
 
-static void *armeabi_read __read_mostly = nullptr;
-asmlinkage long hook_armeabi_read(unsigned int fd, char __user *buf, size_t count)
-{
-	ksu_handle_sys_read_fd(fd);
-	return sys_read(fd, buf, count);
-}
-
 #endif // SYSCALL HANDLERS
 
 static int ksu_syscall_table_restore(void *data)
@@ -217,7 +200,6 @@ loop_start:
 		goto loop_start;
 
 	restore_syscall((void *)&armeabi_fstat64, __ARMEABI_fstat64, (void *)hook_armeabi_fstat64_ret, native_sct);
-	restore_syscall((void *)&armeabi_read, __ARMEABI_read, (void *)hook_armeabi_read, native_sct);
 	
 	return 0;
 }
@@ -252,7 +234,6 @@ static void syscall_table_ksud_hook_init()
 {
 	replace_syscall((void *)&armeabi_reboot, __ARMEABI_reboot, (void *)hook_armeabi_reboot, native_sct);
 	replace_syscall((void *)&armeabi_fstat64, __ARMEABI_fstat64, (void *)hook_armeabi_fstat64_ret, native_sct);
-	replace_syscall((void *)&armeabi_read, __ARMEABI_read, (void *)hook_armeabi_read, native_sct);
 
 	// start unreg kthread
 	kthread_run(ksu_syscall_table_restore, NULL, "unhook");

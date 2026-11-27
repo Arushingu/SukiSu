@@ -25,7 +25,6 @@
 #define __AARCH64_faccessat	48
 #define __AARCH64_newfstatat	79
 #define __AARCH64_newfstat	80
-#define __AARCH64_read		63
 
 // NOTE: CONFIG_COMPAT implies __ARCH_WANT_COMPAT_STAT64 (fstatat64, fstat64)
 #define __ARMEABI_reboot	88
@@ -34,7 +33,6 @@
 #define __ARMEABI_faccessat	334
 #define __ARMEABI_fstatat64	327
 #define __ARMEABI_fstat64	197
-#define __ARMEABI_read		3
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 19, 0)
 
@@ -113,17 +111,6 @@ asmlinkage long hook_aarch64_newfstat_ret(const struct pt_regs *regs)
 	return ret;
 }
 
-extern long __arm64_sys_read(const struct pt_regs *regs);
-static syscall_fn_t aarch64_read __read_mostly = nullptr;
-asmlinkage long hook_aarch64_read(const struct pt_regs *regs)
-{
-	unsigned int fd = (unsigned int)regs->regs[0];
-
-	ksu_handle_sys_read_fd(fd);
-
-	return __arm64_sys_read(regs);
-}
-
 #ifdef CONFIG_COMPAT
 extern long __arm64_sys_reboot(const struct pt_regs *regs);
 static syscall_fn_t armeabi_reboot __read_mostly = nullptr;
@@ -197,16 +184,6 @@ asmlinkage long hook_armeabi_fstat64_ret(const struct pt_regs *regs)
 	return ret;
 }
 
-extern long __arm64_sys_read(const struct pt_regs *regs);
-static syscall_fn_t armeabi_read __read_mostly = nullptr;
-asmlinkage long hook_armeabi_read(const struct pt_regs *regs)
-{
-	unsigned int fd = (unsigned int)regs->regs[0];	
-
-	ksu_handle_sys_read_fd(fd);
-	return __arm64_sys_read(regs);
-}
-
 #endif // CONFIG_COMPAT
 
 #else // END OF 4.19+ SYSCALL HANDLERS
@@ -256,13 +233,6 @@ asmlinkage long hook_aarch64_newfstat_ret(unsigned int fd, struct stat __user * 
 	long ret = sys_newfstat(fd, statbuf);
 	ksu_handle_newfstat_ret(&fd, &statbuf);
 	return ret;
-}
-
-static void *aarch64_read __read_mostly = nullptr;
-asmlinkage long hook_aarch64_read(unsigned int fd, char __user *buf, size_t count)
-{
-	ksu_handle_sys_read_fd(fd);
-	return sys_read(fd, buf, count);
 }
 
 #ifdef CONFIG_COMPAT
@@ -318,13 +288,6 @@ asmlinkage long hook_armeabi_fstat64_ret(unsigned long fd, struct stat64 __user 
 	return ret;
 }
 
-static void *armeabi_read __read_mostly = nullptr;
-asmlinkage long hook_armeabi_read(unsigned int fd, char __user *buf, size_t count)
-{
-	ksu_handle_sys_read_fd(fd);
-	return sys_read(fd, buf, count);
-}
-
 #endif // CONFIG_COMPAT
 
 #endif // SYSCALL HANDLERS
@@ -341,11 +304,9 @@ loop_start:
 		goto loop_start;
 
 	restore_syscall((void *)&aarch64_newfstat, __AARCH64_newfstat, (void *)hook_aarch64_newfstat_ret, native_sct);
-	restore_syscall((void *)&aarch64_read, __AARCH64_read, (void *)hook_aarch64_read, native_sct);
 
 #if defined(CONFIG_COMPAT)
 	restore_syscall((void *)&armeabi_fstat64, __ARMEABI_fstat64, (void *)hook_armeabi_fstat64_ret, compat_sct);
-	restore_syscall((void *)&armeabi_read, __ARMEABI_read, (void *)hook_armeabi_read, compat_sct);
 #endif
 	
 	return 0;
@@ -396,12 +357,10 @@ static void syscall_table_ksud_hook_init()
 {
 	replace_syscall((void *)&aarch64_reboot, __AARCH64_reboot, (void *)hook_aarch64_reboot, native_sct);
 	replace_syscall((void *)&aarch64_newfstat, __AARCH64_newfstat, (void *)hook_aarch64_newfstat_ret, native_sct);
-	replace_syscall((void *)&aarch64_read, __AARCH64_read, (void *)hook_aarch64_read, native_sct);
 
 #if defined(CONFIG_COMPAT)
 	replace_syscall((void *)&armeabi_reboot, __ARMEABI_reboot, (void *)hook_armeabi_reboot, compat_sct);
 	replace_syscall((void *)&armeabi_fstat64, __ARMEABI_fstat64, (void *)hook_armeabi_fstat64_ret, compat_sct);
-	replace_syscall((void *)&armeabi_read, __ARMEABI_read, (void *)hook_armeabi_read, compat_sct);
 #endif // COMPAT
 
 	// start unreg kthread

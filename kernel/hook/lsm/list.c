@@ -13,179 +13,8 @@
 // k4.2 ~ 6.7, LSM Hijacking, pure function pointer edition.
 extern struct security_hook_heads security_hook_heads;
 
-static int (*task_fix_setuid_fn)(struct cred *new, const struct cred *old, int flags) __read_mostly = nullptr;
-static __nocfi int ksu_task_fix_setuid(struct cred *new, const struct cred *old, int flags)
-{
-	// see sys_setresuid
-	if (flags == LSM_SETID_RES)
-		ksu_handle_setresuid_cred(new, old);
+#include "common.h"
 
-	return task_fix_setuid_fn(new, old, flags);
-}
-
-static int (*inode_rename_fn)(struct inode *old_inode, struct dentry *old_dentry, struct inode *new_inode, struct dentry *new_dentry) __read_mostly = nullptr;
-static __nocfi int ksu_inode_rename(struct inode *old_inode, struct dentry *old_dentry, struct inode *new_inode, struct dentry *new_dentry)
-{
-	ksu_rename_observer(old_dentry, new_dentry);
-	return inode_rename_fn(old_inode, old_dentry, new_inode, new_dentry);
-}
-
-static int (*file_permission_fn)(struct file *file, int mask) __read_mostly = nullptr;
-
-/*
- * Permanent file_permission layer: installs the mount_hide /proc mount
- * filter, then chains whatever LSM hook was there before us. It stays in
- * place after the init.rc read hook is retired, and the captured original
- * is always called, so mount_hide never bypasses the stock LSM check.
- */
-static __nocfi int ksu_file_permission_mount(struct file *file, int mask)
-{
-	ksu_mount_hide_file_permission(file, mask);
-
-	return file_permission_fn(file, mask);
-}
-
-static __nocfi int ksu_file_permission(struct file *file, int mask)
-{
-	if (unlikely(ksu_vfs_read_hook))
-		ksu_install_rc_hook(file);
-
-	return ksu_file_permission_mount(file, mask);
-}
-
-#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 14, 0)
-static int (*bprm_set_creds_fn)(struct linux_binprm *bprm) __read_mostly = nullptr;
-static __nocfi int ksu_bprm_set_creds(struct linux_binprm *bprm)
-{
-	if (likely(!is_init(current_cred())))
-		goto capability_fn;
-
-	if (!bprm->filename)
-		goto capability_fn;
-
-	if (!!strcmp(bprm->filename, "/data/adb/ksud"))
-		goto capability_fn;
-
-	pr_info("bprm_set_creds: escape init executing %s with pid: %d\n", bprm->filename, current->pid);
-	escape_to_root_forced(); // give this context all permissions
-
-capability_fn:
-	return bprm_set_creds_fn(bprm);
-}
-#endif
-
-#define SETPROCATTR_TYPE_task	struct task_struct *p, char *name, void *, size_t
-#define SETPROCATTR_TYPE_name	const char *name, void *, size_t
-#define SETPROCATTR_TYPE_lsm	const char *lsm, const char *name, void *, size_t
-#define SETPROCATTR_TYPE_lsmid	int lsmid, const char *name, void *, size_t
-
-static void *setprocattr_fn __read_mostly = nullptr;
-__overloaded static __nocfi int ksu_setprocattr_new(const char *name, void *value, size_t size)
-{
-	{
-		int hide_ret = ksu_hide_setprocattr_inline(name, value, size);
-		if (hide_ret)
-			return hide_ret;
-	}
-	return ((typeof(ksu_setprocattr_new) *)setprocattr_fn)(name, value, size);
-}
-
-__overloaded static __nocfi int ksu_setprocattr_task(struct task_struct *p, char *name, void *value, size_t size)
-{
-	{
-		int hide_ret = ksu_hide_setprocattr_inline(name, value, size);
-		if (hide_ret)
-			return hide_ret;
-	}
-	return ((typeof(ksu_setprocattr_task) *)setprocattr_fn)(p, name, value, size);
-}
-
-#define ksu_setprocattr_overloaded _Generic(			\
-(security_setprocattr),						\
-	int (*)(SETPROCATTR_TYPE_task)  :ksu_setprocattr_task,	\
-	int (*)(SETPROCATTR_TYPE_name)  :ksu_setprocattr_new, 	\
-	int (*)(SETPROCATTR_TYPE_lsm)   :ksu_setprocattr_new,	\
-	int (*)(SETPROCATTR_TYPE_lsmid) :ksu_setprocattr_new	\
-)
-
-static void *inode_setxattr_fn __read_mostly = nullptr;
-
-struct mnt_idmap;
-#define INODE_SETXATTR_TYPE_idmap	struct mnt_idmap *idmap, struct dentry *dentry, const char *name, const void *value, size_t size, int flags
-__overloaded static __nocfi int ksu_inode_setxattr_idmap(INODE_SETXATTR_TYPE_idmap)
-{
-	{
-		int hide_ret = ksu_hide_setxattr_inline(name, value, size);
-		if (hide_ret)
-			return hide_ret;
-	}
-	return ((typeof(ksu_inode_setxattr_idmap) *)inode_setxattr_fn)(idmap, dentry, name, value, size, flags);
-}
-
-struct user_namespace;
-#define INODE_SETXATTR_TYPE_userns	struct user_namespace *mnt_userns, struct dentry *dentry, const char *name, const void *value, size_t size, int flags
-__overloaded static __nocfi int ksu_inode_setxattr_userns(INODE_SETXATTR_TYPE_userns)
-{
-	{
-		int hide_ret = ksu_hide_setxattr_inline(name, value, size);
-		if (hide_ret)
-			return hide_ret;
-	}
-	return ((typeof(ksu_inode_setxattr_userns) *)inode_setxattr_fn)(mnt_userns, dentry, name, value, size, flags);
-}
-
-#define INODE_SETXATTR_TYPE_legacy	struct dentry *dentry, const char *name, const void *value, size_t size, int flags
-__overloaded static __nocfi int ksu_inode_setxattr_legacy(INODE_SETXATTR_TYPE_legacy)
-{
-	{
-		int hide_ret = ksu_hide_setxattr_inline(name, value, size);
-		if (hide_ret)
-			return hide_ret;
-	}
-	return ((typeof(ksu_inode_setxattr_legacy) *)inode_setxattr_fn)(dentry, name, value, size, flags);
-}
-
-#define ksu_inode_setxattr_overloaded _Generic(				\
-(security_inode_setxattr),						\
-	int (*)(INODE_SETXATTR_TYPE_idmap)  :ksu_inode_setxattr_idmap,	\
-	int (*)(INODE_SETXATTR_TYPE_userns) :ksu_inode_setxattr_userns, \
-	int (*)(INODE_SETXATTR_TYPE_legacy) :ksu_inode_setxattr_legacy 	\
-)
-
-/**
- *
- * Instead of using list/hlist abstractions and shit, since we know these things exist
- * we can just pointerwalk and walk away like its nothing.
- *
- * this should work as the first member of both list_head and hlist_head are just *
- *
- * struct list_head { struct list_head *next, *prev; };
- * struct hlist_head { struct hlist_node *first; }; / struct hlist_node { struct hlist_node *next, **pprev; };
- *
- * variant 1: 4.3 ~ 4.10
- * struct security_hook_list {
- *	struct list_head		list;	// 2 uintptr
- *	struct list_head		*head;
- *	union security_list_options	hook;	// 1 uintptr
- * };
- *
- * variant 2: 4.11 - 4.17
- * struct security_hook_list {
- *	struct list_head		list;
- * 	struct list_head		*head;
- * 	union security_list_options	hook;
- * 	char				*lsm;
- * };
- *
- * variant 3: 4.17+, normally backported to 4.14
- * struct security_hook_list {
- * 	struct hlist_node		list;
- * 	struct hlist_head		*head;
- * 	union security_list_options	hook;
- * 	char				*lsm;
- * };
- *
- */
 static int ksu_hack_lsm_slot(void *hook_head, uintptr_t *old_ptr, uintptr_t new_ptr, const char *hook_name)
 {
 	if (!hook_head || !*(void **)hook_head)
@@ -300,15 +129,6 @@ do {												\
 		ksu_bruteforce_lsm_slot(&__dummy, (uintptr_t)hook_name##_fn, #hook_name);	\
 } while (0)
 
-static int ksu_restore_file_permission(void *data)
-{
-	set_user_nice(current, 19); // low prio
-	while (*(volatile bool *)&ksu_vfs_read_hook)
-		msleep(5000);
-	LSM_HACK_RESTORE(file_permission);
-	return 0;
-}
-
 #if LINUX_VERSION_CODE < KERNEL_VERSION(4, 14, 0)
 static int ksu_restore_bprm_set_creds(void *data)
 {
@@ -343,14 +163,7 @@ static __init void ksu_lsm_hook_init(void)
 	LSM_HACK_INIT(setprocattr, ksu_setprocattr_overloaded);
 	LSM_HACK_INIT(inode_setxattr, ksu_inode_setxattr_overloaded);
 
-#if !defined(CONFIG_KSU_TAMPER_SYSCALL_TABLE) && !defined(CONFIG_KSU_HACK_ARM64_BRANCH_LINK) && !defined(CONFIG_KSU_SUSFS)
 	LSM_HACK_INIT(file_permission, ksu_file_permission);
-	kthread_run(ksu_restore_file_permission, NULL, "kthread");
-#else
-	// read hook lives in the syscall table / branch link / SUSFS inline hook;
-	// only mount_hide here
-	LSM_HACK_INIT(file_permission, ksu_file_permission_mount);
-#endif
 
 #if LINUX_VERSION_CODE < KERNEL_VERSION(4, 14, 0)
 	LSM_HACK_INIT(bprm_set_creds, ksu_bprm_set_creds);
