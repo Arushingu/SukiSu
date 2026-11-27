@@ -202,8 +202,66 @@ static void try_mirror_syscall_table(void)
 #endif
 }
 
+/*
+ * The mirror patches the syscall entry's adrp target and stays active for
+ * the whole uptime. Only pay that cost when the direct rodata patch path
+ * cannot write the table at all. Probe with a same-value write: it exercises
+ * exactly the same direct/vmap helpers replace_syscall() will use, without
+ * changing a live syscall pointer.
+ */
+static bool syscall_table_range_writable(uintptr_t *slots, int first, int last)
+{
+	int i;
+
+	for (i = first; i < last; i++) {
+		uintptr_t old = READ_ONCE(slots[i]);
+
+		if (!old)
+			continue;
+
+		return !patch_ro_slot((uintptr_t)&slots[i], old);
+	}
+
+	return false;
+}
+
+static bool syscall_table_slot_writable(void *table)
+{
+	uintptr_t *slots = (uintptr_t *)table;
+
+	if (!slots)
+		return false;
+
+	/*
+	 * A 512-entry table can straddle two pages when it does not start on a
+	 * page boundary. Probe one populated slot in each possible page so a
+	 * failure on the second page still selects the mirror.
+	 */
+	if (!syscall_table_range_writable(slots, 0, 64))
+		return false;
+
+	if (!syscall_table_range_writable(slots, 256, 320))
+		return false;
+
+	return true;
+}
+
+static bool ksu_should_mirror_syscall_table(void)
+{
+	if (!syscall_table_slot_writable(native_sct))
+		return true;
+
+#if defined(CONFIG_COMPAT)
+	if (compat_sct && !syscall_table_slot_writable(compat_sct))
+		return true;
+#endif
+
+	return false;
+}
+
 #else /* < 4.9 */
 #define try_mirror_syscall_table()	do { } while(0)
+#define ksu_should_mirror_syscall_table()	(0)
 #endif
 
 #endif // __H_ARM64_SYSCALL_TABLE_MIRROR

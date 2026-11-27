@@ -584,8 +584,15 @@ loop_start:
 
 static int ksu_branch_link_patch_init()
 {
-	// enable sct first, if branch link succeeds, it will be restored
-	try_mirror_syscall_table();
+	/*
+	 * Prefer patching the real syscall table. Its direct/vmap path works on
+	 * most kernels and leaves no mirror table or entry adrp patch behind.
+	 * Only fall back to the mirror when the table page itself rejects both
+	 * the direct and vmap write paths.
+	 */
+	if (ksu_should_mirror_syscall_table())
+		try_mirror_syscall_table();
+
 	syscall_table_ksud_hook_init();
 	syscall_table_sucompat_enable();
 

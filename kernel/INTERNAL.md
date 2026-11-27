@@ -52,6 +52,13 @@ Unity build rules: add new `.c` files to `core/init.c` at the right point
   hooking for execve/faccessat/newfstatat, everything else uses the table.
 - the table is still compiled into the ARM64 backend as the fallback for
   symbols that cannot be patched (and for reboot/newfstat).
+- branch-link probes the real table with a same-value slot write first and
+  only mirrors it when both the direct and vmap write paths reject the table.
+  Without the fallback there is no entry `adrp` patch and no live mirror;
+  with it, the mirror stays because reboot still has no callsite replacement.
+- keep table edits minimal: restore every entry that branch-link can replace
+  instead of leaving a wrapper behind; reboot remains the one permanent table
+  entry because it has no branch-link target.
 - LSM handlers live once in `hook/lsm/common.h`; the version-specific backends
   (`ultralegacy`, `list`, `static`) only swap the dispatch slot or callsite.
 - `security_file_permission` is the single read/write choke point: it carries
