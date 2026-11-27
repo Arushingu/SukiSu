@@ -1,4 +1,4 @@
-#if defined(CONFIG_KSU_TAMPER_SYSCALL_TABLE) || defined(CONFIG_KSU_HACK_ARM64_BRANCH_LINK)
+#if defined(KSU_HOOK_SYSCALL_TABLE) || defined(KSU_HOOK_BRANCH_LINK)
 #define SUCOMPAT_HOOK_TYPE static __always_inline int
 #else
 #define SUCOMPAT_HOOK_TYPE int
@@ -393,7 +393,7 @@ static void ksu_sucompat_disable(void)
 
 #else /* !CONFIG_KSU_SUSFS */
 
-#if !defined(CONFIG_KSU_TAMPER_SYSCALL_TABLE) && defined(KSU_CAN_USE_JUMP_LABEL)
+#if !defined(KSU_HOOK_SYSCALL_TABLE) && defined(KSU_CAN_USE_JUMP_LABEL)
 DEFINE_STATIC_KEY_TRUE(ksu_sucompat_key);
 static inline void ksu_sucompat_enable_branch()
 {
@@ -425,7 +425,7 @@ static noinline bool __ksu_is_allow_uid_copy(uid_t uid)
 
 static __always_inline bool is_su_allowed(const void **ptr_to_check)
 {
-#ifndef CONFIG_KSU_TAMPER_SYSCALL_TABLE
+#ifndef KSU_HOOK_SYSCALL_TABLE
 #ifdef KSU_CAN_USE_JUMP_LABEL
 	// read as: if not 'likely' disabled
 	if (!!!static_branch_likely(&ksu_sucompat_key))
@@ -777,7 +777,7 @@ static __always_inline void ksu_sucompat_kernel_execve(int *restrict fd, void **
 	void ***u_envp = (void ***)&k_envp->ptr;
 
 	ksu_adb_root_execve(filename_ptr, nullptr, u_envp);
-#if !defined(CONFIG_KSU_HACK_ARM64_BRANCH_LINK)
+#if !defined(KSU_HOOK_BRANCH_LINK)
 	ksu_preinit_execve(filename_ptr, nullptr, u_argv, u_envp);
 #endif // we defer hooking on branch link it should be caught by sys_execve first
 
@@ -833,7 +833,7 @@ SUCOMPAT_HOOK_TYPE ksu_legacy_execve_sucompat(const char **filename_ptr, void *a
 	return 0;
 }
 
-#ifdef CONFIG_KSU_TAMPER_SYSCALL_TABLE
+#ifdef KSU_HOOK_SYSCALL_TABLE
 static void syscall_table_sucompat_enable();
 static void syscall_table_sucompat_disable();
 #else

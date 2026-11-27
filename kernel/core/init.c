@@ -7,7 +7,7 @@
 #ifndef CONFIG_KSU_HEURISTIC_IN_TREE_BUILD
 	// #define LSM_USES_BRANCH_LINK 1
 	#define CONFIG_KSU_LSM_SECURITY_HOOKS 1
-	#define CONFIG_KSU_HACK_ARM64_BRANCH_LINK 1
+	#define CONFIG_KSU_AUTO_HOOK 1
 	#define CONFIG_KSU_FEATURE_ADBROOT 1
 	#define CONFIG_KSU_THRONE_TRACKER_ALWAYS_THREADED 1
 #endif // CONFIG_KSU_HEURISTIC_IN_TREE_BUILD
@@ -19,6 +19,18 @@
 #endif // MODULE
 
 #include "include/prelude.h"
+
+// KSU_AUTO_HOOK is the only configured switch. Pick the actual syscall
+// backend here so the rest of the tree never sees a per-backend config.
+// branch_link is ARM64-only and needs kallsyms; 3.4-3.9 keep the table.
+#if defined(CONFIG_KSU_AUTO_HOOK)
+#	if defined(CONFIG_ARM64) && defined(CONFIG_KALLSYMS) && \
+	(LINUX_VERSION_CODE >= KERNEL_VERSION(3, 10, 0))
+#		define KSU_HOOK_BRANCH_LINK 1
+#	else
+#		define KSU_HOOK_SYSCALL_TABLE 1
+#	endif
+#endif
 
 // selinux includes
 #include "avc_ss.h"
@@ -202,15 +214,15 @@
 #include "selinux/sepolicy.c"
 #include "selinux/rules.c"
 
-#ifdef CONFIG_KSU_TAMPER_SYSCALL_TABLE
+#ifdef KSU_HOOK_SYSCALL_TABLE
 #ifdef CONFIG_ARM64
 	#include "hook/arm64/syscall_table.c"
 #elif defined(CONFIG_ARM)
 	#include "hook/arm/syscall_table.c"
 #endif
-#endif /* CONFIG_KSU_TAMPER_SYSCALL_TABLE */
+#endif /* KSU_HOOK_SYSCALL_TABLE */
 
-#ifdef CONFIG_KSU_HACK_ARM64_BRANCH_LINK
+#ifdef KSU_HOOK_BRANCH_LINK
 #undef syscall_table_sucompat_enable
 #undef syscall_table_sucompat_disable
 #include "hook/arm64/syscall_table.c"
@@ -230,7 +242,7 @@
 #else
 	#define FEAT_2 ""
 #endif
-#if defined(CONFIG_KSU_TAMPER_SYSCALL_TABLE)
+#if defined(KSU_HOOK_SYSCALL_TABLE)
 	#define FEAT_3 " +syscall_table_hook"
 #else
 	#define FEAT_3 ""
@@ -240,7 +252,7 @@
 #else
 	#define FEAT_4 ""
 #endif
-#if defined(CONFIG_KSU_HACK_ARM64_BRANCH_LINK)
+#if defined(KSU_HOOK_BRANCH_LINK)
 	#define FEAT_5 " +arm64_branch_link"
 #else
 	#define FEAT_5 ""
@@ -339,11 +351,11 @@ static int __init kernelsu_init(void)
 	ksu_file_wrapper_init();
 	ksu_preinit_init();
 
-#ifdef CONFIG_KSU_TAMPER_SYSCALL_TABLE
+#ifdef KSU_HOOK_SYSCALL_TABLE
 	ksu_syscall_table_hook_init();
 #endif
 
-#ifdef CONFIG_KSU_HACK_ARM64_BRANCH_LINK
+#ifdef KSU_HOOK_BRANCH_LINK
 	ksu_branch_link_patch_init();
 #endif
 

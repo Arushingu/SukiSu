@@ -488,7 +488,7 @@ static noinline size_t ksu_get_ksym_size(uintptr_t symbol_addr, size_t retfail)
  *  -- some retard "developer" using garbage collection
  *
  */
-#ifdef CONFIG_KSU_HACK_ARM64_BRANCH_LINK
+#ifdef KSU_HOOK_BRANCH_LINK
 #define HASH_ARRAY_USER1 1
 #else
 #define HASH_ARRAY_USER1 0

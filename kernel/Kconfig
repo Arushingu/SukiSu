@@ -9,73 +9,50 @@ config KSU
 	help
 	  Enable kernel-level root privileges on Android System.
 
-# The syscall backend is internal and selected automatically:
-#   ARM64 + KALLSYMS -> callsite branch-link (keeps the table as fallback)
-#   everything else  -> syscall table
-# There is no user-facing "pick a syscall hook" switch anymore.
+# One switch for automatic syscall hooks. The backend is internal:
+#   ARM64 + kallsyms (3.10+) -> callsite branch-link, table as fallback
+#   everything else          -> syscall table
+# KSU_AUTO_HOOK=n leaves syscall hooking to manual inline hooks in the
+# kernel source. With SUSFS it defaults to n so SUSFS inline hooks win;
+# setting it to y explicitly makes KSU install its own backend instead.
 
-config KSU_HACK_ARM64_BRANCH_LINK
-	bool
+config KSU_AUTO_HOOK
+	bool "automatic syscall hooks"
 	depends on KSU
-	depends on ARM64 && KALLSYMS
-	depends on !KSU_SUSFS
-	depends on !KSU_TAMPER_SYSCALL_TABLE
-	default y
-	help
-	  Scan kernel text and rewrite the caller's branch insn ('b' or 'bl')
-	  directly to the KSU handler. Keeps the syscall table as fallback for
-	  symbols that cannot be patched. Enabled automatically on ARM64 with
-	  kallsyms; the table backend is used everywhere else.
-
-config KSU_TAMPER_SYSCALL_TABLE
-	bool
-	depends on KSU
-	depends on !KSU_SUSFS
 	depends on (ARM || ARM64)
-	default y if !ARM64
-	default y if !KALLSYMS
+	default y if !KSU_SUSFS
+	default n
 	help
-	  Replace sys_call_table entries for sucompat and the reboot control
-	  channel. Used automatically on ARM32, or on kernels without kallsyms
-	  where callsite patching cannot resolve symbols. Also keeps
-	  reboot/newfstat entries when the ARM64 branch-link backend is active.
+	  Install the automatic syscall backend. On ARM64 with kallsyms
+	  (3.10+) this is callsite branch-link; everywhere else it is the
+	  syscall table. The table stays compiled in as the branch-link
+	  fallback for reboot/fstat and unpatched symbols.
+	  Disable this when the kernel source already carries manual inline
+	  syscall hooks; KSU will not install any syscall hook then.
+	  When enabled, compile the manual inline syscall hooks out with
+	  #if !defined(CONFIG_KSU_AUTO_HOOK).
 
 config KSU_DISABLE_32BIT_HOOKS
 	bool "disable 32-bit symbol hooking"
 	depends on KSU
 	depends on 64BIT && COMPAT
-	depends on (KSU_TAMPER_SYSCALL_TABLE || KSU_HACK_ARM64_BRANCH_LINK)
+	depends on KSU_AUTO_HOOK
 	default n
 	help
 	  Skips hooking 32-bit syscalls (compat_sys_call_table). Mostly useful for zygote64-only devices.
 	  Only affects the automatic syscall backend.
 	  Author assumes you know what you're doing, __builtin_assume(!!&user_brain).
 
-choice
-	prompt "KernelSU LSM hook installation"
-	default KSU_LSM_SECURITY_HOOKS
-	depends on KSU
-	help
-	  Automatic installs the version-appropriate LSM backend at boot
-	  (selinux_ops / security_hook_heads / security_* callsite).
-	  Manual compiles the automatic LSM hooks out; integrate the exported
-	  ksu_* handlers into security/security.c yourself.
-
 config KSU_LSM_SECURITY_HOOKS
-	bool "automatic (recommended)"
+	bool "automatic LSM hooks"
+	depends on KSU
+	default y
 	help
-	  Install LSM hooks automatically. The backend is chosen by kernel
-	  version: 3.x ops table, 4.2-6.7 hook list, 6.8+ callsite. ARM64
-	  6.8+ also needs kallsyms.
-
-config KSU_LSM_MANUAL
-	bool "manual built-in hooks"
-	help
-	  Do not install any LSM hook automatically. Add the exported
-	  ksu_inode_rename / ksu_task_fix_setuid / ksu_bprm_check /
-	  ksu_file_permission / ksu_hide_setprocattr / ksu_hide_inode_setxattr
-	  calls to security/security.c yourself. Syscall hooks remain automatic.
-endchoice
+	  Install the version-appropriate LSM backend automatically
+	  (selinux_ops / security_hook_heads / security_* callsite).
+	  Disable this to use manual inline LSM hooks in security/security.c.
+	  When enabled, compile the manual inline LSM hooks out with
+	  #if !defined(CONFIG_KSU_LSM_SECURITY_HOOKS).
 
 config KSU_FEATURE_ADBROOT
 	bool "KernelSU ADB Root feature"
@@ -167,9 +144,9 @@ config KSU_SUSFS
 	help
 	  Patch and Enable SUSFS to kernel with KernelSU.
 	  When enabled, KSU uses SUSFS's inline hooks (patched into the kernel
-	  source by the susfs4ksu kernel patch) instead of its own kprobes,
-	  syscall table tamper or ARM64 branch link hooks. The three KSU hook
-	  backends stay available for builds without SUSFS.
+	  source by the susfs4ksu kernel patch) and KSU_AUTO_HOOK defaults to n.
+	  Setting KSU_AUTO_HOOK=y explicitly makes KSU install its own syscall
+	  backend again, even with SUSFS present.
 	  Must be built in (=y): the kernel source calls back into KSU symbols.
 
 config KSU_SUSFS_INLINE_HOOK
