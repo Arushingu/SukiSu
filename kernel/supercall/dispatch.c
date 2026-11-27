@@ -670,8 +670,10 @@ static int do_get_hook_type(void __user *arg)
 	struct ksu_hook_type_cmd cmd = { 0 };
 	const char *type;
 
-#if defined(KSU_HOOK_BRANCH_LINK) || defined(KSU_HOOK_SYSCALL_TABLE)
-	type = "Automatic Hook";
+#if defined(KSU_HOOK_BRANCH_LINK)
+	type = "ARM64 Branch Link Hijack";
+#elif defined(KSU_HOOK_SYSCALL_TABLE)
+	type = "Syscall Table Tamper";
 #elif defined(CONFIG_KSU_SUSFS) && defined(CONFIG_KSU_SUSFS_INLINE_HOOK)
 	type = "SUSFS Inline Hook";
 #else

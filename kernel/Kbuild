@@ -80,8 +80,24 @@ endif
 $(info -- KERNEL_VERSION: $(KERNEL_VERSION))
 $(info -- KERNEL_TYPE: $(KERNEL_TYPE))
 
+# Mirror core/init.c: branch-link only on ARM64 + kallsyms + 3.10+.
+KSU_AUTO_BRANCH_LINK := n
 ifeq ($(CONFIG_KSU_AUTO_HOOK), y)
-$(info -- $(REPO_NAME): using AUTO_HOOK)
+ifeq ($(CONFIG_ARM64), y)
+ifeq ($(CONFIG_KALLSYMS), y)
+ifeq ($(shell test $(VERSION) -ge 4 -o \( $(VERSION) -eq 3 -a $(PATCHLEVEL) -ge 10 \); echo $$?),0)
+KSU_AUTO_BRANCH_LINK := y
+endif
+endif
+endif
+endif
+
+ifeq ($(CONFIG_KSU_AUTO_HOOK), y)
+ifeq ($(KSU_AUTO_BRANCH_LINK), y)
+$(info -- $(REPO_NAME): using ARM64_BRANCH_LINK)
+else
+$(info -- $(REPO_NAME): using TAMPER_SYSCALL_TABLE)
+endif
 else ifeq ($(CONFIG_KSU_SUSFS), y)
 $(info -- $(REPO_NAME): using SUSFS_INLINE_HOOK)
 else ifeq ($(CONFIG_KSU_KPROBES_KSUD), y)
