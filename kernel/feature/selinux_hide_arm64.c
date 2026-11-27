@@ -79,6 +79,8 @@ static char *sh_simple_transaction_get(struct file *file, const char __user *buf
 {
 	struct inode *inode = file_inode(file);
 	char *data;
+	bool context_node;
+	bool access_node;
 
 	if (unlikely(!ksu_selinux_hide_enabled))
 		goto skip_destroy;
@@ -89,22 +91,23 @@ static char *sh_simple_transaction_get(struct file *file, const char __user *buf
 	if (current_uid().val < 10000)
 		goto skip_destroy;
 
-	if (!ksu_selinux_hide_is_context_inode(inode) &&
-	    !ksu_selinux_hide_is_access_inode(inode))
+	context_node = ksu_selinux_hide_is_context_inode(inode);
+	access_node = ksu_selinux_hide_is_access_inode(inode);
+	if (!context_node && !access_node)
 		goto skip_destroy;
 
 	data = simple_transaction_get(file, buf, size);
 	if (IS_ERR(data))
 		return data;
 
-	if (ksu_selinux_hide_is_context_inode(inode) &&
-	    ksu_should_destroy_context(data, size, true)) {
+	if (context_node &&
+	    ksu_should_destroy_transaction_context(data, size, false)) {
 		pr_info_ratelimited("selinux_hide: transaction context rejected\n");
 		return ERR_PTR(-EINVAL);
 	}
 
-	if (ksu_selinux_hide_is_access_inode(inode) &&
-	    ksu_should_destroy_context(data, size, false)) {
+	if (access_node &&
+	    ksu_should_destroy_transaction_context(data, size, true)) {
 		pr_info_ratelimited("selinux_hide: transaction access rejected\n");
 		return ERR_PTR(-EINVAL);
 	}

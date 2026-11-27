@@ -54,6 +54,14 @@ void ksu_selinux_hide_add_rule(const char *src, const char *tgt);
 bool ksu_should_destroy_context(const char *str, size_t limit, bool types_only);
 
 /*
+ * Check a selinuxfs transaction payload using the same field boundaries as
+ * sel_write_context()/sel_write_access(). Unlike ksu_should_destroy_context(),
+ * this never scans scontext=/tcontext= tags or bytes past the parser's input.
+ */
+bool ksu_should_destroy_transaction_context(const char *str, size_t limit,
+					    bool access_node);
+
+/*
  * LSM reachable filters. Return 0 to let the operation continue, -EINVAL to
  * reject it with the same error SELinux would use for an unknown context.
  */

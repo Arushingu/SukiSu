@@ -100,6 +100,11 @@ Unity build rules: add new `.c` files to `core/init.c` at the right point
 ### selinux_hide
 - we have a thin implementation downstream
 - no kallsyms reliance, we hunt file operations instead, we try to keep this if possible.
+- selinuxfs transaction writes consume `simple_transaction_get()` before any
+  hidden-context rejection, so a rejected write still makes the fd `-EBUSY`.
+- transaction checks use the same field boundaries as `sel_write_context()` /
+  `sel_write_access()`; ignored tails, bytes past the first NUL, and
+  `scontext=`/`tcontext=` tags are not scanned.
 
 ### safe mode
 - the implementation accepts 3x VOLUME_UP or 3x VOLUME_DOWN to trigger safemode

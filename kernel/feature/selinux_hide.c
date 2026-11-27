@@ -332,17 +332,13 @@ static const char *ksu_sepol_find_value(const char *s, size_t len, const char *t
 	return NULL;
 }
 
-static void ksu_sepol_extract_contexts(const char *str, size_t limit,
-				       const char **sctx, size_t *sctx_len,
-				       const char **tctx, size_t *tctx_len)
+static void ksu_sepol_extract_plain_contexts(const char *str, size_t limit,
+					     const char **sctx, size_t *sctx_len,
+					     const char **tctx, size_t *tctx_len,
+					     bool two_contexts)
 {
 	const char *p, *end = str + limit;
 	size_t len;
-
-	*sctx = ksu_sepol_find_value(str, limit, "scontext=", sctx_len);
-	*tctx = ksu_sepol_find_value(str, limit, "tcontext=", tctx_len);
-	if (*sctx || *tctx)
-		return;
 
 	/* plain "scon tcon class perm" (selinuxfs access/relabel/user nodes) */
 	p = str;
@@ -359,6 +355,9 @@ static void ksu_sepol_extract_contexts(const char *str, size_t limit,
 	*sctx = p;
 	*sctx_len = len;
 
+	if (!two_contexts)
+		return;
+
 	p += len;
 	while (p < end && (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r'))
 		p++;
@@ -374,20 +373,28 @@ static void ksu_sepol_extract_contexts(const char *str, size_t limit,
 	*tctx_len = len;
 }
 
-bool ksu_should_destroy_context(const char *str, size_t limit, bool types_only)
+static void ksu_sepol_extract_contexts(const char *str, size_t limit,
+				       const char **sctx, size_t *sctx_len,
+				       const char **tctx, size_t *tctx_len)
+{
+	*sctx = ksu_sepol_find_value(str, limit, "scontext=", sctx_len);
+	*tctx = ksu_sepol_find_value(str, limit, "tcontext=", tctx_len);
+	if (*sctx || *tctx)
+		return;
+
+	ksu_sepol_extract_plain_contexts(str, limit, sctx, sctx_len, tctx,
+					 tctx_len, true);
+}
+
+static bool ksu_should_destroy_context_parts(const char *sctx, size_t sctx_len,
+					     const char *tctx, size_t tctx_len,
+					     bool types_only)
 {
 	const struct ksu_sepol_hide_set *types;
 	const struct ksu_sepol_hide_set *rules;
-	const char *sctx = NULL, *tctx = NULL;
 	const char *stype = NULL, *ttype = NULL;
-	size_t sctx_len = 0, tctx_len = 0;
 	size_t stype_len = 0, ttype_len = 0;
 	bool hit = false;
-
-	if (!str || !limit)
-		return false;
-
-	ksu_sepol_extract_contexts(str, limit, &sctx, &sctx_len, &tctx, &tctx_len);
 
 	if (sctx)
 		stype = ksu_sepol_ctx_type(sctx, sctx_len, &stype_len);
@@ -420,6 +427,45 @@ bool ksu_should_destroy_context(const char *str, size_t limit, bool types_only)
 out:
 	rcu_read_unlock();
 	return hit;
+}
+
+bool ksu_should_destroy_context(const char *str, size_t limit, bool types_only)
+{
+	const char *sctx = NULL, *tctx = NULL;
+	size_t sctx_len = 0, tctx_len = 0;
+
+	if (!str || !limit)
+		return false;
+
+	ksu_sepol_extract_contexts(str, limit, &sctx, &sctx_len, &tctx, &tctx_len);
+
+	return ksu_should_destroy_context_parts(sctx, sctx_len, tctx, tctx_len,
+						types_only);
+}
+
+/*
+ * Transaction nodes are parsed by SELinuxFS itself, not by the AVC/setxattr
+ * scanners. Match those parser boundaries exactly:
+ *   /context: one C string, ignore bytes after the first NUL
+ *   /access : "scon tcon class ...", ignore every field after tcon
+ * Do not look for scontext=/tcontext= tags or scan a tail the kernel parser
+ * would never consume; doing so turns an otherwise ignored suffix into an
+ * observable KSU-only rejection.
+ */
+bool ksu_should_destroy_transaction_context(const char *str, size_t limit,
+					    bool access_node)
+{
+	const char *sctx = NULL, *tctx = NULL;
+	size_t sctx_len = 0, tctx_len = 0;
+
+	if (!str || !limit)
+		return false;
+
+	ksu_sepol_extract_plain_contexts(str, limit, &sctx, &sctx_len, &tctx,
+					 &tctx_len, access_node);
+
+	return ksu_should_destroy_context_parts(sctx, sctx_len, tctx, tctx_len,
+						!access_node);
 }
 
 bool ksu_selinux_hide_is_context_inode(const struct inode *inode)
@@ -542,24 +588,51 @@ static __nocfi ssize_t ksu_selinux_transaction_write(struct file *file, const ch
 	struct inode *inode = file_inode(file);
 	ssize_t ret;
 	char kbuf[128];
+	char *tx;
 	size_t len;
+	bool check;
+	bool context_node = false;
+	bool access_node = false;
+	bool hidden = false;
 
-	if (ksu_selinux_hide_enabled && ksu_is_seccomp_enabled() &&
-	    current_uid().val >= 10000 &&
-	    (ksu_selinux_hide_is_context_inode(inode) ||
-	     ksu_selinux_hide_is_access_inode(inode))) {
+	check = ksu_selinux_hide_enabled && ksu_is_seccomp_enabled() &&
+		current_uid().val >= 10000;
+	if (check) {
+		context_node = ksu_selinux_hide_is_context_inode(inode);
+		access_node = ksu_selinux_hide_is_access_inode(inode);
+		check = context_node || access_node;
+	}
+
+	if (check) {
 		len = min(size, sizeof(kbuf) - 1);
 		if (!copy_from_user(kbuf, buf, len)) {
 			kbuf[len] = '\0';
-			if (ksu_should_destroy_context(kbuf, len, false)) {
-				pr_info_ratelimited("selinux_hide: transaction_write rejected: %s\n", kbuf);
-				return -EINVAL;
-			}
+			hidden = ksu_should_destroy_transaction_context(kbuf, len,
+								       access_node);
 		}
 	}
 
+	/*
+	 * Stock selinux_transaction_write() calls simple_transaction_get()
+	 * before write_op() validates the payload. That allocation is what
+	 * makes a second write on the same fd return -EBUSY, even when the
+	 * first write's context is rejected. A hidden payload must consume the
+	 * transaction and then fail before write_op(), never the other way
+	 * around: an early -EINVAL leaves the fd reusable and is an observable
+	 * ordering difference. Non-hidden payloads still run the original
+	 * handler unchanged.
+	 */
+	if (hidden) {
+		tx = simple_transaction_get(file, buf, size);
+		if (IS_ERR(tx))
+			return PTR_ERR(tx);
+
+		pr_info_ratelimited("selinux_hide: transaction_write rejected: %s\n", kbuf);
+		return -EINVAL;
+	}
+
 	ret = selinux_transaction_write_fn(file, buf, size, pos);
-	if (ret <= 0 || !ksu_selinux_hide_is_access_inode(inode))
+	if (ret <= 0 || !access_node)
 		return ret;
 
 	return ksu_selinux_hide_fake_access_seqno(file, ret);
