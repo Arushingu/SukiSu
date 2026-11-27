@@ -773,6 +773,9 @@ mod kpm_cmd {
     use std::path::PathBuf;
 
     #[derive(Subcommand, Debug)]
+    // KPM modules expose a custom `help` command; keep clap from generating
+    // a built-in `help` subcommand that would shadow it.
+    #[command(disable_help_subcommand = true)]
     pub enum Kpm {
         /// Load a KPM module: load <path> [args]
         Load { path: PathBuf, args: Option<String> },
