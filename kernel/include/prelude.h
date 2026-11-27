@@ -55,6 +55,7 @@
 #include <linux/bitmap.h>
 #include <linux/cache.h>
 #include <linux/capability.h>
+#include <linux/clocksource.h>
 #include <linux/compat.h>
 #include <linux/compiler.h>
 #include <linux/cpumask.h>
@@ -74,6 +75,7 @@
 #include <linux/init_task.h>
 #include <linux/input.h>
 #include <linux/ioctl.h>
+#include <linux/jiffies.h>
 #include <linux/jump_label.h>
 #include <linux/kallsyms.h>
 #include <linux/kernel.h>
@@ -110,6 +112,8 @@
 #include <linux/seq_file.h>
 #include <linux/shmem_fs.h>
 #include <linux/slab.h>
+#include <linux/spinlock.h>
+#include <linux/static_key.h>
 #include <linux/stddef.h>
 #include <linux/string.h>
 #include <linux/syscalls.h>
@@ -123,6 +127,19 @@
 #include <linux/vmalloc.h>
 #include <linux/ctype.h>
 
+// arm64-only CPU identification headers used by cpu_spoof
+#if defined(CONFIG_ARM64)
+#include <asm/cputype.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 18, 0)
+#include <asm/cpu.h>
+#endif
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 7, 0)
+#include <asm/cpufeature.h>
+#include <vdso/datapage.h>
+#include <vdso/clocksource.h>
+#endif
+#endif
+
 #ifdef CONFIG_KSU_SUSFS
 #include <linux/susfs.h>
 #include <linux/susfs_def.h>
@@ -130,6 +147,20 @@
 #endif
 
 // versioned / conditional
+
+// KPM is only built on 5.10+, keep its headers out of older trees
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0)
+#include <linux/elf.h>
+#include <linux/kernfs.h>
+#include <linux/kprobes.h>
+#include <linux/mm_types.h>
+#include <linux/netlink.h>
+#include <linux/set_memory.h>
+#include <asm/cacheflush.h>
+#include <asm/elf.h>
+#include <asm/ptrace.h>
+#include <../fs/mount.h>
+#endif
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 4, 0)
 #include <linux/hex.h>

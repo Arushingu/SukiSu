@@ -10,13 +10,6 @@
  *
  * See kernel/extension/extension.h for the broader design.
  */
-#include <linux/bitmap.h>
-#include <linux/errno.h>
-#include <linux/kernel.h>
-#include <linux/moduleparam.h>
-#include <linux/mutex.h>
-#include <linux/string.h>
-#include <linux/types.h>
 
 static const struct ksu_extension_handler *extension_handlers[KSU_EXTENSION_MAX];
 

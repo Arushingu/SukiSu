@@ -15,15 +15,6 @@
  * on_post_fs_data once /data is mounted). The read runs on ksu_cred so it does
  * not depend on which context happened to trigger the call.
  */
-#include <linux/ctype.h>
-#include <linux/cred.h>
-#include <linux/fs.h>
-#include <linux/mutex.h>
-#include <linux/slab.h>
-#include <linux/string.h>
-#include <linux/uaccess.h>
-#include <linux/errno.h>
-#include <linux/kernel.h>
 
 #define DYNAMIC_MANAGER_FILE "/data/adb/ksu/.dynamic_managers"
 #define DYNAMIC_MANAGER_MAGIC 0x4d534b44

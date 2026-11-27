@@ -2,15 +2,6 @@
 /* Both built-in and LKM modes use the same KernelPatch kernel-only bridge.
  * The public extension ioctl and ksu_kpm_cmd layout are unchanged.
  */
-#include <linux/errno.h>
-#include <linux/slab.h>
-#include <linux/string.h>
-#include <linux/uaccess.h>
-#include <linux/kernel.h>
-#ifdef CONFIG_ARM64
-#include <asm/ptrace.h>
-#endif
-#include "kpm.h"
 #include "bridge.h"
 
 #define KPM_NAME_LEN 32
