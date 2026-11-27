@@ -120,7 +120,11 @@ loop_start:
 #define SETPROCATTR_TYPE_lsmid	int lsmid, const char *name, void *value, size_t size
 __overloaded static int ksu_setprocattr_lsmid(SETPROCATTR_TYPE_lsmid)
 {
-	ksu_hide_setprocattr_inline(name, value, size);
+	{
+		int hide_ret = ksu_hide_setprocattr_inline(name, value, size);
+		if (hide_ret)
+			return hide_ret;
+	}
 
 	assume(!!&security_setprocattr);
 	return ((typeof(ksu_setprocattr_lsmid) *)(void *)security_setprocattr)(lsmid, name, value, size);
@@ -129,7 +133,11 @@ __overloaded static int ksu_setprocattr_lsmid(SETPROCATTR_TYPE_lsmid)
 #define SETPROCATTR_TYPE_lsm	const char *lsm, const char *name, void *value, size_t size
 __overloaded static int ksu_setprocattr_lsm(SETPROCATTR_TYPE_lsm)
 {
-	ksu_hide_setprocattr_inline(name, value, size);
+	{
+		int hide_ret = ksu_hide_setprocattr_inline(name, value, size);
+		if (hide_ret)
+			return hide_ret;
+	}
 
 	assume(!!&security_setprocattr);
 	return ((typeof(ksu_setprocattr_lsm) *)(void *)security_setprocattr)(lsm, name, value, size);
@@ -138,7 +146,11 @@ __overloaded static int ksu_setprocattr_lsm(SETPROCATTR_TYPE_lsm)
 #define SETPROCATTR_TYPE_name	const char *name, void *value, size_t size
 __overloaded static int ksu_setprocattr_name(SETPROCATTR_TYPE_name)
 {
-	ksu_hide_setprocattr_inline(name, value, size);
+	{
+		int hide_ret = ksu_hide_setprocattr_inline(name, value, size);
+		if (hide_ret)
+			return hide_ret;
+	}
 
 	assume(!!&security_setprocattr);
 	return ((typeof(ksu_setprocattr_name) *)(void *)security_setprocattr)(name, value, size);
@@ -155,7 +167,11 @@ struct mnt_idmap;
 #define INODE_SETXATTR_TYPE_idmap	struct mnt_idmap *idmap, struct dentry *dentry, const char *name, const void *value, size_t size, int flags
 __overloaded static int ksu_inode_setxattr_idmap(INODE_SETXATTR_TYPE_idmap)
 {
-	ksu_hide_setxattr_inline(name, value, size);
+	{
+		int hide_ret = ksu_hide_setxattr_inline(name, value, size);
+		if (hide_ret)
+			return hide_ret;
+	}
 
 	assume(!!&security_inode_setxattr);
 	return ((typeof(ksu_inode_setxattr_idmap) *)(void *)security_inode_setxattr)(idmap, dentry, name, value, size, flags);
@@ -165,7 +181,11 @@ struct user_namespace;
 #define INODE_SETXATTR_TYPE_userns	struct user_namespace *mnt_userns, struct dentry *dentry, const char *name, const void *value, size_t size, int flags
 __overloaded static int ksu_inode_setxattr_userns(INODE_SETXATTR_TYPE_userns)
 {
-	ksu_hide_setxattr_inline(name, value, size);
+	{
+		int hide_ret = ksu_hide_setxattr_inline(name, value, size);
+		if (hide_ret)
+			return hide_ret;
+	}
 
 	assume(!!&security_inode_setxattr);
 	return ((typeof(ksu_inode_setxattr_userns) *)(void *)security_inode_setxattr)(mnt_userns, dentry, name, value, size, flags);
@@ -174,7 +194,11 @@ __overloaded static int ksu_inode_setxattr_userns(INODE_SETXATTR_TYPE_userns)
 #define INODE_SETXATTR_TYPE_legacy	struct dentry *dentry, const char *name, const void *value, size_t size, int flags
 __overloaded static int ksu_inode_setxattr_legacy(INODE_SETXATTR_TYPE_legacy)
 {
-	ksu_hide_setxattr_inline(name, value, size);
+	{
+		int hide_ret = ksu_hide_setxattr_inline(name, value, size);
+		if (hide_ret)
+			return hide_ret;
+	}
 
 	assume(!!&security_inode_setxattr);
 	return ((typeof(ksu_inode_setxattr_legacy) *)(void *)security_inode_setxattr)(dentry, name, value, size, flags);

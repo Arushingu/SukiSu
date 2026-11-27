@@ -41,6 +41,10 @@ void setup_ksu_cred();
 void escape_to_root_for_adb_root();
 
 extern u32 ksu_file_sid;
+extern u32 ksu_su_sid;
+
+/* Resolves legacy policy_rwlock/latest_granting symbols (no-op on 5.10+). */
+void ksu_selinux_policy_init(void);
 
 #ifdef CONFIG_KSU_SUSFS
 extern u32 susfs_ksu_sid;

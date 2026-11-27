@@ -1248,13 +1248,161 @@ bool ksu_genfscon(struct policydb *db, const char *fs_name, const char *path,
 	return add_genfscon(db, fs_name, path, ctx);
 }
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0)
 #include "ss/avtab.h"
 #include "ss/constraint.h"
 #include "ss/ebitmap.h"
 #include "ss/hashtab.h"
 #include "ss/policydb.h"
 #include "ss/services.h"
+
+void ksu_policydb_destroy(struct policydb *db)
+{
+	policydb_destroy(db);
+}
+
+/*
+ * Policy file header layout:
+ *   u32 magic, u32 strlen("SE Linux"), char[8] "SE Linux", u32 policyvers,
+ *   u32 config.
+ * so the config word lives at byte 8 + 8 + 4 = 20.
+ */
+#define KSU_POLICY_CONFIG_OFFSET	20
+#define KSU_POLICY_MIN_SIZE		(4U * 1024U)
+#define KSU_POLICY_MAX_SIZE		(32U * 1024U * 1024U)
+#define KSU_POLICY_GROW_RETRIES		4
+
+#if defined(POLICYDB_CONFIG_ANDROID_NETLINK_ROUTE) || defined(POLICYDB_CONFIG_ANDROID_NETLINK_GETNEIGH)
+/*
+ * https://android.googlesource.com/kernel/common/+/35a7845718734ae638b85b420534cb859498dab6%5E%21
+ * https://android-review.googlesource.com/c/kernel/common/+/3009995/11/security/selinux/ss/policydb.c
+ *
+ * These kernels do not round trip the android specific config bits through
+ * policydb_write(), so restore the ones the live policy had.
+ */
+static void ksu_policydb_fixup_config(struct policydb *db, void *data, size_t serialized)
+{
+	u32 *config;
+
+	if (serialized < KSU_POLICY_CONFIG_OFFSET + sizeof(u32))
+		return;
+
+	config = (u32 *)((unsigned long)data + KSU_POLICY_CONFIG_OFFSET);
+
+#ifdef POLICYDB_CONFIG_ANDROID_NETLINK_ROUTE
+	if (db->android_netlink_route)
+		*config |= POLICYDB_CONFIG_ANDROID_NETLINK_ROUTE;
+#endif
+#ifdef POLICYDB_CONFIG_ANDROID_NETLINK_GETNEIGH
+	if (db->android_netlink_getneigh)
+		*config |= POLICYDB_CONFIG_ANDROID_NETLINK_GETNEIGH;
+#endif
+}
+#else
+static void ksu_policydb_fixup_config(struct policydb *db, void *data, size_t serialized)
+{
+}
+#endif
+
+size_t ksu_policydb_size_hint(const struct policydb *db)
+{
+	size_t len;
+
+	/*
+	 * Some device policy db seems not marking type itself in
+	 * type_attr_map_array: policydb_read() adds each type to its own
+	 * attribute map, so db->len can be smaller than what re-serializing
+	 * the policy needs. Keep one ebitmap entry per type as slack.
+	 */
+	len = (size_t)db->len + (size_t)db->p_types.nprim * (sizeof(u32) + sizeof(u64));
+
+	if (len < KSU_POLICY_MIN_SIZE)
+		len = KSU_POLICY_MIN_SIZE;
+
+	return len;
+}
+
+/*
+ * Serialize db into a caller provided buffer.
+ *
+ * Deliberately allocation free: the legacy install path runs this with
+ * policy_rwlock held for reading, where sleeping (kvmalloc/policydb_read) is
+ * illegal. Returns the number of bytes written, or -EINVAL if the buffer is
+ * too small.
+ */
+ssize_t ksu_policydb_serialize(struct policydb *db, void *buf, size_t buflen)
+{
+	struct policy_file fp;
+	size_t serialized;
+
+	fp.data = buf;
+	fp.len = buflen;
+
+	if (policydb_write(db, &fp))
+		return -EINVAL;
+
+	serialized = buflen - fp.len;
+	ksu_policydb_fixup_config(db, buf, serialized);
+
+	return (ssize_t)serialized;
+}
+
+/*
+ * Parse a serialized policy into an already zeroed policydb. Allocates the
+ * policy tables, so it must run in process context without any lock held.
+ */
+int ksu_policydb_parse(struct policydb *db, void *buf, size_t len)
+{
+	struct policy_file fp;
+
+	fp.data = buf;
+	fp.len = len;
+
+	if (policydb_read(db, &fp))
+		return -EINVAL;
+
+	db->len = (unsigned int)len;
+
+	return 0;
+}
+
+/*
+ * Deep copy for callers that can guarantee the source db cannot be swapped
+ * while it is read (5.10+ keeps the policy alive through RCU).
+ */
+int ksu_policydb_dup(struct policydb *old_db, struct policydb *new_db)
+{
+	ssize_t serialized;
+	size_t cap;
+	void *data;
+	int grow, ret;
+
+	cap = ksu_policydb_size_hint(old_db);
+
+	for (grow = 0; grow < KSU_POLICY_GROW_RETRIES; grow++) {
+		data = kvmalloc(cap, GFP_KERNEL);
+		if (!data)
+			return -ENOMEM;
+
+		serialized = ksu_policydb_serialize(old_db, data, cap);
+		if (serialized >= 0) {
+			ret = ksu_policydb_parse(new_db, data, (size_t)serialized);
+			kvfree(data);
+			return ret;
+		}
+
+		kvfree(data);
+
+		if (cap > KSU_POLICY_MAX_SIZE / 2)
+			break;
+		cap *= 2;
+	}
+
+	pr_err("sepolicy: policydb_write: buffer too small\n");
+
+	return -EINVAL;
+}
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0) || defined(KSU_COMPAT_HAS_SELINUX_POLICY_STRUCT)
 
 void ksu_destroy_sepolicy(struct selinux_policy *pol)
 {
@@ -1264,85 +1412,21 @@ void ksu_destroy_sepolicy(struct selinux_policy *pol)
 
 struct selinux_policy *ksu_dup_sepolicy(struct selinux_policy *old_pol)
 {
-	int ret;
-	size_t len;
 	struct selinux_policy *new_pol;
-	void *data;
-	struct policy_file fp;
+	int ret;
 
-	// Some device policy db seems not marking type itself in type_attr_map_array
-	// policydb_read() adds each type to its own attribute map, so old_pol->policydb.len may be smaller
-	// preserve one ebitmap entry for this condition to avoid trigger -EINVAL
-	len = old_pol->policydb.len + (size_t)old_pol->policydb.p_types.nprim * (sizeof(u32) + sizeof(u64));
-
-	data = vmalloc(len);
-	if (!data) {
-		pr_err("alloc policy buffer len %zu\n", len);
-		ret = -ENOMEM;
-		goto out_free_data;
-	}
-
-	fp.data = data;
-	fp.len = len;
-
-	ret = policydb_write(&old_pol->policydb, &fp);
-	if (ret) {
-		pr_err("sepolicy: policydb_write: %d\n", ret);
-		goto out_free_data;
-	}
-	len -= fp.len;
-	// https://android.googlesource.com/kernel/common/+/35a7845718734ae638b85b420534cb859498dab6%5E%21
-#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 18, 0)
-	// https://android-review.googlesource.com/c/kernel/common/+/3009995/11/security/selinux/ss/policydb.c
-	// fixup config
-	// 4*2+8+4
-	static const size_t kConfigOff = 20;
-	if (len >= kConfigOff + sizeof(u32)) {
-		u32 *config_ptr = (u32 *)((unsigned long)data + kConfigOff);
-		pr_info("old config: %u\n", *config_ptr);
-	#ifdef POLICYDB_CONFIG_ANDROID_NETLINK_ROUTE
-		if (old_pol->policydb.android_netlink_route) {
-			pr_info("adding POLICYDB_CONFIG_ANDROID_NETLINK_ROUTE\n");
-			*config_ptr |= POLICYDB_CONFIG_ANDROID_NETLINK_ROUTE;
-		}
-	#endif
-	#ifdef POLICYDB_CONFIG_ANDROID_NETLINK_GETNEIGH
-		if (old_pol->policydb.android_netlink_getneigh) {
-			pr_info("adding POLICYDB_CONFIG_ANDROID_NETLINK_GETNEIGH\n");
-			*config_ptr |= POLICYDB_CONFIG_ANDROID_NETLINK_GETNEIGH;
-		}
-	#endif
-		pr_info("new config: %u\n", *config_ptr);
-	}
-#endif
 	new_pol = kmemdup(old_pol, sizeof(*old_pol), GFP_KERNEL);
-	if (!new_pol) {
-		ret = -ENOMEM;
-		pr_err("sepolicy: dup old pol\n");
-		goto out_free_data;
-	}
+	if (!new_pol)
+		return ERR_PTR(-ENOMEM);
+
 	memset(&new_pol->policydb, 0, sizeof(new_pol->policydb));
 
-	// rewind fp
-	fp.data = data;
-	fp.len = len;
-
-	ret = policydb_read(&new_pol->policydb, &fp);
-	if (ret) {
-		pr_err("sepolicy: policydb_read: %d\n", ret);
-		goto out_free_policydb;
+	ret = ksu_policydb_dup(&old_pol->policydb, &new_pol->policydb);
+	if (ret < 0) {
+		kfree(new_pol);
+		return ERR_PTR(ret);
 	}
-	new_pol->policydb.len = len;
-	kvfree(data);
 
 	return new_pol;
-
-out_free_policydb:
-	kfree(new_pol);
-
-out_free_data:
-	kvfree(data);
-
-	return ERR_PTR(ret);
 }
 #endif

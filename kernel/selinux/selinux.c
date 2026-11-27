@@ -10,7 +10,7 @@
  * string-based comparison path; this degrades performance only and
  * does not cause a functional failure.
  */
-static u32 cached_su_sid __read_mostly = 0;
+u32 ksu_su_sid __read_mostly = 0;
 static u32 cached_zygote_sid __read_mostly = 0;
 static u32 cached_init_sid __read_mostly = 0;
 static u32 cached_adbd_sid __read_mostly = 0;
@@ -18,7 +18,7 @@ u32 ksu_file_sid __read_mostly = 0;
 
 static int transive_to_domain(const char *domain, struct cred *cred, bool clear_exec_sid)
 {
-	u32 sid;
+	u32 sid = 0;
 	int error;
 #if LINUX_VERSION_CODE < KERNEL_VERSION(6, 18, 0)
 	struct task_security_struct *tsec;
@@ -31,11 +31,9 @@ static int transive_to_domain(const char *domain, struct cred *cred, bool clear_
 		return -1;
 	}
 	error = security_secctx_to_secid(domain, strlen(domain), &sid);
-	if (error) {
-		pr_info("security_secctx_to_secid %s -> sid: %d, error: %d\n", domain,
-				sid, error);
-	}
-	if (!error) {
+	if (error)
+		pr_err("security_secctx_to_secid %s -> sid: %d, error: %d\n", domain, sid, error);
+	else {
 		tsec->sid = sid;
 		tsec->create_sid = 0;
 		tsec->keycreate_sid = 0;
@@ -126,12 +124,12 @@ void cache_sid(void)
 {
 	int err;
 
-	err = security_secctx_to_secid(KERNEL_SU_CONTEXT, strlen(KERNEL_SU_CONTEXT), &cached_su_sid);
+	err = security_secctx_to_secid(KERNEL_SU_CONTEXT, strlen(KERNEL_SU_CONTEXT), &ksu_su_sid);
 	if (err) {
 		pr_warn("Failed to cache kernel su domain SID: %d\n", err);
-		cached_su_sid = 0;
+		ksu_su_sid = 0;
 	} else {
-		pr_info("Cached su SID: %u\n", cached_su_sid);
+		pr_info("Cached su SID: %u\n", ksu_su_sid);
 	}
 
 	err = security_secctx_to_secid(ZYGOTE_CONTEXT, strlen(ZYGOTE_CONTEXT), &cached_zygote_sid);
@@ -196,14 +194,19 @@ static bool is_sid_match(const struct cred *cred, u32 cached_sid, const char *fa
 	if (__security_secid_to_secctx(tsec->sid, &ctx)) {
 		return false;
 	}
-	result = strncmp(fallback_context, ctx.context, ctx.len) == 0;
+	if (!ctx.context || !ctx.len) {
+		__security_release_secctx(&ctx);
+		return false;
+	}
+	result = ctx.len == strlen(fallback_context) &&
+		 strncmp(fallback_context, ctx.context, ctx.len) == 0;
 	__security_release_secctx(&ctx);
 	return result;
 }
 
 bool is_task_ksu_domain(const struct cred *cred)
 {
-	return is_sid_match(cred, cached_su_sid, KERNEL_SU_CONTEXT);
+	return is_sid_match(cred, ksu_su_sid, KERNEL_SU_CONTEXT);
 }
 
 bool is_ksu_domain(void)

@@ -19,8 +19,6 @@ static void ksu_init_hook_sel_handle_status_ops_open(void);
 
 static void ksu_decide_inode_setxattr(bool sh_hooked);
 static void ksu_decide_setprocattr(bool sh_hooked);
-static bool ksu_selinux_hide_enabled __read_mostly;
-static struct page *ksu_fake_status_page __read_mostly;
 
 #if defined(CONFIG_ARM64) && defined(CONFIG_KALLSYMS)
 
@@ -79,6 +77,9 @@ hook_classic:
 
 static char *sh_simple_transaction_get(struct file *file, const char __user *buf, size_t size)
 {
+	struct inode *inode = file_inode(file);
+	char *data;
+
 	if (unlikely(!ksu_selinux_hide_enabled))
 		goto skip_destroy;
 
@@ -88,78 +89,31 @@ static char *sh_simple_transaction_get(struct file *file, const char __user *buf
 	if (current_uid().val < 10000)
 		goto skip_destroy;
 
-#define SEL_CONTEXT 5
-#define SEL_ACCESS 6
-	ino_t ino = file_inode(file)->i_ino;
+	if (!ksu_selinux_hide_is_context_inode(inode) &&
+	    !ksu_selinux_hide_is_access_inode(inode))
+		goto skip_destroy;
 
-	char *data = simple_transaction_get(file, buf, size);
+	data = simple_transaction_get(file, buf, size);
 	if (IS_ERR(data))
-		return PTR_ERR(data);
+		return data;
 
-	if (ino == SEL_CONTEXT && ksu_should_destroy_context(data, size, true)) {
-		pr_info_ratelimited("selinux_hide: simple_transaction_get: context: destroy: %s \n", data);
-		do_useless_alloc(size);
-		do_useless_alloc(size);
-		do_useless_alloc(size);
+	if (ksu_selinux_hide_is_context_inode(inode) &&
+	    ksu_should_destroy_context(data, size, true)) {
+		pr_info_ratelimited("selinux_hide: transaction context rejected\n");
 		return ERR_PTR(-EINVAL);
-
-//		replace_after_second_colon(data, size);
-//		do_useless_alloc(size);
 	}
 
-	if (ino == SEL_ACCESS && ksu_should_destroy_context(data, size, false)) {
-		pr_info("selinux_hide: simple_transaction_get: access: destroy: %s \n", data);
-		do_useless_alloc(size);
-		do_useless_alloc(size);
-		do_useless_alloc(size);
+	if (ksu_selinux_hide_is_access_inode(inode) &&
+	    ksu_should_destroy_context(data, size, false)) {
+		pr_info_ratelimited("selinux_hide: transaction access rejected\n");
 		return ERR_PTR(-EINVAL);
-
-//		replace_after_second_colon(data, size);
-//		do_useless_alloc(size);
 	}
+
 	return data;
 
 skip_destroy:;
 	return simple_transaction_get(file, buf, size);
 }
-
-#if 0
-static void sh_simple_transaction_set(struct file *file, size_t n)
-{
-	simple_transaction_set(file, n);
-
-	if (unlikely(!ksu_selinux_hide_enabled))
-		return;
-
-	if (!ksu_is_seccomp_enabled())
-		return;
-
-	if (current_uid().val < 10000)
-		return;
-
-	ino_t ino = file_inode(file)->i_ino;
-	if (ino != SEL_ACCESS)
-		return;
-
-	// simple_transaction_get()
-	struct simple_transaction_argresp *ar = file->private_data;
-	if (!ar)
-		return;
-
-	uint32_t avd_allowed, ff, avd_auditallow, avd_auditdeny, avd_seqno, avd_flags;
-	if (sscanf(ar->data, "%x %x %x %x %u %x", &avd_allowed, &ff, &avd_auditallow, &avd_auditdeny, &avd_seqno, &avd_flags) != 6)
-		return;
-
-	if (IS_ENABLED(CONFIG_KSU_DEBUG))
-		pr_info("ar->data: before: %s \n", ar->data);
-
-	avd_seqno = 1; // simple_transaction_set()
-	ar->size = scnprintf(ar->data, SIMPLE_TRANSACTION_LIMIT, "%x %x %x %x %u %x", avd_allowed, ff, avd_auditallow, avd_auditdeny, avd_seqno, avd_flags);
-
-	if (IS_ENABLED(CONFIG_KSU_DEBUG))
-		pr_info("ar->data: after: %s \n", ar->data);
-}
-#endif // 0
 
 static inline void sh_swap_seqno(struct av_decision *avd)
 {
@@ -171,7 +125,7 @@ static inline void sh_swap_seqno(struct av_decision *avd)
 		return;
 	if (!avd)
 		return;
-	avd->seqno = 1;
+	avd->seqno = KSU_SELINUX_FAKE_SEQNO;
 }
 
 #if LINUX_VERSION_CODE < KERNEL_VERSION(6, 4, 0) && defined(KSU_COMPAT_HAS_SELINUX_STATE)
@@ -274,11 +228,8 @@ static __always_inline int should_ret_einval(const char *scontext, u32 scontext_
 	if (!ksu_should_destroy_context(scontext, scontext_len, true))
 		return 0;
 
-	pr_info_ratelimited("selinux_hide: security_context_to_sid: destroy: %.*s\n", scontext_len, scontext);
-//	replace_after_second_colon(data, size);
-	do_useless_alloc(scontext_len);
-	do_useless_alloc(scontext_len);
-	do_useless_alloc(scontext_len);
+	pr_info_ratelimited("selinux_hide: security_context_to_sid rejected: %.*s\n",
+			    (int)scontext_len, scontext);
 	return -EINVAL;
 }
 
@@ -352,13 +303,15 @@ static inline int patch_branch_context_to_sid_inode_setxattr(void)
 {
 	uintptr_t target_callsite = kallsyms_lookup_retry("selinux_inode_setxattr");
 	uintptr_t symbol_addr = kallsyms_lookup_retry("security_context_to_sid_core");
+	int ret = -ENOENT;
+
 	if (!symbol_addr || !target_callsite)
 		goto noncore_xattr;
 
 	if (!security_context_to_sid_core_fn)
 		security_context_to_sid_core_fn = (void *)symbol_addr;
 
-	int ret = patch_arm64_branches_trampolined(target_callsite, symbol_addr, (uintptr_t)&sh_security_context_to_sid_core);
+	ret = patch_arm64_branches_trampolined(target_callsite, symbol_addr, (uintptr_t)&sh_security_context_to_sid_core);
 	pr_info("selinux_hide: hook_site: selinux_inode_setxattr->security_context_to_sid_core ret: %d \n", ret);
 	if (!ret)
 		goto success_xattr;
@@ -384,20 +337,22 @@ failure_xattr:
 static inline int patch_branch_context_to_sid_procattr(void)
 {
 	uintptr_t target_callsite = 0x0;
+	uintptr_t symbol_addr;
+	int ret = -ENOENT;
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 8, 0)
-	if (!target_callsite) 
+	if (!target_callsite)
 		target_callsite = kallsyms_lookup_retry("selinux_lsm_setattr", lookup_noscan);
 #endif
 	if (!target_callsite)
 		target_callsite = kallsyms_lookup_retry("selinux_setprocattr");
-	uintptr_t symbol_addr = kallsyms_lookup_retry("security_context_to_sid_core");
+	symbol_addr = kallsyms_lookup_retry("security_context_to_sid_core");
 	if (!symbol_addr || !target_callsite)
 		goto noncore_procattr;
 
 	if (!security_context_to_sid_core_fn)
 		security_context_to_sid_core_fn = (void *)symbol_addr;
 
-	int ret = patch_arm64_branches_trampolined(target_callsite, symbol_addr, (uintptr_t)&sh_security_context_to_sid_core);
+	ret = patch_arm64_branches_trampolined(target_callsite, symbol_addr, (uintptr_t)&sh_security_context_to_sid_core);
 	pr_info("selinux_hide: hook_site: selinux_setprocattr->security_context_to_sid_core ret: %d \n", ret);
 	if (!ret)
 		goto success_procattr;

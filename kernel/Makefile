@@ -108,6 +108,27 @@ ifeq ($(shell grep -q "struct selinux_state " $(srctree)/security/selinux/includ
 CFLAGS_ksu.o += -DKSU_COMPAT_HAS_SELINUX_STATE
 endif
 
+# 5.10+ selinux_policy (and vendor backports): policy is an RCU protected
+# immutable object guarded by policy_mutex. Probe for the struct itself, not
+# for policy_mutex alone: a tree can carry one without the other.
+KSU_HAVE_SELINUX_POLICY_STRUCT := $(shell grep -q "struct selinux_policy {" $(srctree)/security/selinux/ss/services.h 2>/dev/null && echo y)
+ifeq ($(KSU_HAVE_SELINUX_POLICY_STRUCT),)
+KSU_HAVE_SELINUX_POLICY_STRUCT := $(shell grep -q "struct mutex policy_mutex" $(srctree)/security/selinux/include/security.h 2>/dev/null && echo y)
+endif
+ifeq ($(KSU_HAVE_SELINUX_POLICY_STRUCT),y)
+CFLAGS_ksu.o += -DKSU_COMPAT_HAS_SELINUX_POLICY_STRUCT
+endif
+
+# very old trees define policy_rwlock as a global symbol, so a direct extern
+# reference links. Stock trees keep it file static, see the kallsyms fallback.
+ifeq ($(shell grep -q "^DEFINE_RWLOCK(policy_rwlock);" $(srctree)/security/selinux/ss/services.c 2>/dev/null; echo $$?),0)
+CFLAGS_ksu.o += -DKSU_COMPAT_HAS_EXPORTED_POLICY_RWLOCK
+endif
+
+ifeq ($(shell grep -q "^u32 latest_granting;" $(srctree)/security/selinux/ss/services.c 2>/dev/null; echo $$?),0)
+CFLAGS_ksu.o += -DKSU_COMPAT_HAS_GLOBAL_LATEST_GRANTING
+endif
+
 # UL, look for iterate_dir on ‎fs/readdir.c
 ifeq ($(shell grep -q "^int iterate_dir" $(srctree)/fs/readdir.c 2>/dev/null; echo $$?),0)
 $(info -- KernelSU/compat: iterate_dir found!)
