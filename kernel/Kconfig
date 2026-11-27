@@ -9,36 +9,36 @@ config KSU
 	help
 	  Enable kernel-level root privileges on Android System.
 
+# The syscall backend is internal and selected automatically:
+#   ARM64 + KALLSYMS -> callsite branch-link (keeps the table as fallback)
+#   everything else  -> syscall table
+# There is no user-facing "pick a syscall hook" switch anymore.
+
 config KSU_HACK_ARM64_BRANCH_LINK
-	bool "inline call-site hijacking (ARM64 bl insn)"
+	bool
 	depends on KSU
 	depends on ARM64 && KALLSYMS
 	depends on !KSU_SUSFS
 	depends on !KSU_TAMPER_SYSCALL_TABLE
-	default y if KSU = m
-	default n
+	default y
 	help
-	  Opportunistically attempts to provide faster sucompat by scanning kernel text
-	  and overwriting caller's branch insn ('b' or 'bl') directly to our hooks,
-	  bypassing traditional trampoline overhead and CFI. Inspired by ARM64 optprobes.
-	  Successful patching relies on symbol stability, so hooking success will
-	  vary across different compliers, optimization, tweaks and backports.
-	  When patching fails, it keeps syscall table hook for the target symbol.
-	  Verified on 3.10 ~ 7.1. Recommended for 4.4+.
+	  Scan kernel text and rewrite the caller's branch insn ('b' or 'bl')
+	  directly to the KSU handler. Keeps the syscall table as fallback for
+	  symbols that cannot be patched. Enabled automatically on ARM64 with
+	  kallsyms; the table backend is used everywhere else.
 
 config KSU_TAMPER_SYSCALL_TABLE
-	bool "tamper sys_call_table for sucompat + sys_reboot"
+	bool
 	depends on KSU
 	depends on !KSU_SUSFS
 	depends on (ARM || ARM64)
-	default n
+	default y if !ARM64
+	default y if !KALLSYMS
 	help
-	  Use a high-performance syscall table hijacking method demonstrated on zx2c4's
-	  kernel-assisted-superuser. Replaces sys_reboot, sys_execve, sys_newfstatat,
-	  sys_faccessat, sys_newfstat_ret.
-	  As syscalls are called directly, it avoids indirect branch (blr) overhead and
-	  complies with Clang CFI.
-	  Verified on 3.0 ~ 7.1.
+	  Replace sys_call_table entries for sucompat and the reboot control
+	  channel. Used automatically on ARM32, or on kernels without kallsyms
+	  where callsite patching cannot resolve symbols. Also keeps
+	  reboot/newfstat entries when the ARM64 branch-link backend is active.
 
 config KSU_DISABLE_32BIT_HOOKS
 	bool "disable 32-bit symbol hooking"
@@ -48,15 +48,34 @@ config KSU_DISABLE_32BIT_HOOKS
 	default n
 	help
 	  Skips hooking 32-bit syscalls (compat_sys_call_table). Mostly useful for zygote64-only devices.
+	  Only affects the automatic syscall backend.
 	  Author assumes you know what you're doing, __builtin_assume(!!&user_brain).
 
-config KSU_LSM_SECURITY_HOOKS
-	bool "Use LSM security hooks"
+choice
+	prompt "KernelSU LSM hook installation"
+	default KSU_LSM_SECURITY_HOOKS
 	depends on KSU
-	default y
 	help
-	  Disabling this is mostly useful for non-ARM64 with kernel > 6.8.
-	  Make sure to implement manual hooks on security/security.c.
+	  Automatic installs the version-appropriate LSM backend at boot
+	  (selinux_ops / security_hook_heads / security_* callsite).
+	  Manual compiles the automatic LSM hooks out; integrate the exported
+	  ksu_* handlers into security/security.c yourself.
+
+config KSU_LSM_SECURITY_HOOKS
+	bool "automatic (recommended)"
+	help
+	  Install LSM hooks automatically. The backend is chosen by kernel
+	  version: 3.x ops table, 4.2-6.7 hook list, 6.8+ callsite. ARM64
+	  6.8+ also needs kallsyms.
+
+config KSU_LSM_MANUAL
+	bool "manual built-in hooks"
+	help
+	  Do not install any LSM hook automatically. Add the exported
+	  ksu_inode_rename / ksu_task_fix_setuid / ksu_bprm_check /
+	  ksu_file_permission / ksu_hide_setprocattr / ksu_hide_inode_setxattr
+	  calls to security/security.c yourself. Syscall hooks remain automatic.
+endchoice
 
 config KSU_FEATURE_ADBROOT
 	bool "KernelSU ADB Root feature"

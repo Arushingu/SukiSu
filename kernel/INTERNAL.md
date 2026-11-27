@@ -48,12 +48,17 @@ Unity build rules: add new `.c` files to `core/init.c` at the right point
 ### hooking
 - wired up for aarch64 and armeabi, k3.0 ~ mainline (7.2 as of current)
 - prefer syscalls and LSM always
-- syscall table hooking remains the fallback; ARM64 callsite inline hooking
-  takes over execve/faccessat/newfstatat when kallsyms is available.
+- the syscall backend is internal: ARM64 + kallsyms uses callsite inline
+  hooking for execve/faccessat/newfstatat, everything else uses the table.
+- the table is still compiled into the ARM64 backend as the fallback for
+  symbols that cannot be patched (and for reboot/newfstat).
 - LSM handlers live once in `hook/lsm/common.h`; the version-specific backends
   (`ultralegacy`, `list`, `static`) only swap the dispatch slot or callsite.
 - `security_file_permission` is the single read/write choke point: it carries
   the init.rc read hook and mount_hide, so `sys_read` is not hooked anymore.
+- the only user-facing hook choice is LSM install mode: automatic or manual.
+  `KSU_TAMPER_SYSCALL_TABLE` / `KSU_HACK_ARM64_BRANCH_LINK` are internal
+  defaults, not prompts.
 - manual hooking is still supported and will be kept forever.
 
 ### sucompat
@@ -66,7 +71,9 @@ Unity build rules: add new `.c` files to `core/init.c` at the right point
 - 3.x replaces the `selinux_ops` function pointers; no kallsyms required.
 - 4.2 ~ 6.8 hijacks the first `security_hook_heads` list node.
 - 6.8+ patches the `security_*` call site; ARM64 + kallsyms only.
-- manual hooking also available.
+- `KernelSU LSM hook installation` choice: automatic installs one of the
+  backends above; manual compiles `manual.c` and expects the exported
+  `ksu_*` calls in `security/security.c`. Syscall hooks stay automatic.
 #### task_fix_setuid LSM
 - upstream was on this before
 - for seccomp disabling and umount feature
