@@ -197,6 +197,18 @@ static const __u32 SUKISU_KPM_HOST = 9;
 #define SUKISU_KPM_HOST_BOOT_IMAGE 1u
 #define SUKISU_KPM_HOST_MODULE     2u
 
+/* Optional machine-readable command catalog for loaded modules. */
+static const __u32 SUKISU_KPM_COMMANDS = 10;
+/* ctl0 with a user output buffer; arg2 is ksu_kpm_control_out_cmd. */
+static const __u32 SUKISU_KPM_CONTROL_OUT = 11;
+
+/* arg2 payload for SUKISU_KPM_CONTROL_OUT. All fields are user pointers/lengths. */
+struct ksu_kpm_control_out_cmd {
+    __aligned_u64 args;
+    __aligned_u64 out;
+    __aligned_u64 outlen;
+};
+
 struct ksu_kpm_cmd {
     __aligned_u64 control_code;
     __aligned_u64 arg1;

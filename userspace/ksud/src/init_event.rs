@@ -22,6 +22,9 @@ fn builtin_zygisk_step(step: &str, action: impl FnOnce() -> Result<()>) {
 /// enabled. Called before any stage script runs so a ksud upgrade or a config
 /// change made through the CLI takes effect on this boot instead of waiting
 /// for the manager to reinstall the module.
+// Host clippy sees the cfg'd-out body as empty and suggests `const`; the
+// aarch64 build calls runtime config/module helpers, so it cannot be const.
+#[allow(clippy::missing_const_for_fn)]
 pub fn refresh_susfs_auto_start_module() {
     #[cfg(target_arch = "aarch64")]
     if crate::susfs_config::get(crate::susfs_config::keys::KEY_AUTO_START_ENABLED)

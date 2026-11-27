@@ -156,12 +156,11 @@ fun KpmScreen(bottomInnerPadding: Dp = 0.dp) {
         onShowInputDialog = viewModel::showInputDialog,
         onHideInputDialog = viewModel::hideInputDialog,
         onInputArgsChange = viewModel::updateInputArgs,
-        onExecuteControl = {
-            viewModel.runOperation {
-                val result = viewModel.executeControl()
-                showToast(if (result == 0) appContext.getString(R.string.kpm_control_success)
-                    else appContext.getString(R.string.config_exit_code, result))
-            }
+        onSelectCommand = viewModel::selectCommand,
+        onLoadHelp = viewModel::loadHelp,
+        onExecuteControl = { args ->
+            viewModel.updateInputArgs(args)
+            viewModel.executeControl(args)
         }
     )
     when (LocalUiMode.current) {

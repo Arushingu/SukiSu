@@ -7,7 +7,8 @@
  * optional event-aware file load for boot-stage modules.
  * LOAD(path,args,user_reserved), UNLOAD(name,user_reserved), NUM(),
  * LIST(kernel_buf,size), INFO(name,kernel_buf,size),
- * CONTROL(name,args,user_output,size), VERSION(kernel_buf,size).
+ * CONTROL(name,args,user_output,size), COMMANDS(name,kernel_buf,size),
+ * VERSION(kernel_buf,size).
  * Op 9 reports the host identity (SUKISU_KPM_HOST, defined in
  * uapi/extension.h) as BOOT_IMAGE or MODULE.
  */
@@ -22,7 +23,7 @@
  */
 #define SUKISU_KPM_ABI_VERSION 2
 #define SUKISU_KPM_PROBE 0
-#define SUKISU_KPM_OUTPUT_MAX 4096
+#define SUKISU_KPM_OUTPUT_MAX 8192
 
 long sukisu_kpm_bridge(unsigned long op, unsigned long a1, unsigned long a2,
                        unsigned long a3, unsigned long a4);

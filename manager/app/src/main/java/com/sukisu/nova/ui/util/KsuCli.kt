@@ -30,6 +30,7 @@ import com.sukisu.nova.ksuApp
 import com.sukisu.nova.ui.screen.susfs.util.SuSFSConfig
 import okhttp3.OkHttpClient
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -1217,6 +1218,59 @@ fun controlKpmModule(name: String, args: String? = null): Int {
     return result.trim().toIntOrNull() ?: -1
 }
 
+data class KpmRunResult(
+    val code: Int,
+    val output: String,
+    val error: String,
+)
+
+fun getKpmCommands(name: String): String {
+    val shell = getRootShell()
+    val cmd = "${getKsuDaemonPath()} kpm commands ${SuSFSConfig.shellQuote(name)}"
+    return runCmd(shell, cmd).trim()
+}
+
+fun getKpmHelp(name: String): String {
+    val shell = getRootShell()
+    val cmd = "${getKsuDaemonPath()} kpm help ${SuSFSConfig.shellQuote(name)}"
+    return runCmd(shell, cmd).trim()
+}
+
+fun runKpmModule(name: String, args: String): KpmRunResult {
+    val shell = getRootShell()
+    val cmd = "${getKsuDaemonPath()} kpm run --json ${SuSFSConfig.shellQuote(name)} " +
+            SuSFSConfig.shellQuote(args)
+    val result = shell.newJob().add(cmd).to(ArrayList(), ArrayList()).exec()
+    val stdout = result.out.joinToString("\n").trim()
+    val jsonLine = stdout.lineSequence().lastOrNull { it.trimStart().startsWith("{") }
+    if (jsonLine != null) {
+        runCatching {
+            val obj = JSONObject(jsonLine)
+            return KpmRunResult(
+                code = obj.optInt("code", -1),
+                output = obj.optString("output", ""),
+                error = result.err.joinToString("\n"),
+            )
+        }
+    }
+    return KpmRunResult(
+        code = result.code,
+        output = stdout,
+        error = result.err.joinToString("\n"),
+    )
+}
+
+suspend fun readKpmKernelLog(moduleId: String): List<String> = withContext(Dispatchers.IO) {
+    runCatching {
+        val shell = getRootShell()
+        val output = runCmd(shell, "dmesg | tail -n 120")
+        output.lineSequence()
+            .filter { it.contains(moduleId, ignoreCase = true) || it.contains("kpm", ignoreCase = true) }
+            .toList()
+            .takeLast(40)
+    }.getOrDefault(emptyList())
+}
+
 fun getKpmVersion(): String {
     val shell = getRootShell()
     val cmd = "${getKsuDaemonPath()} kpm version"
@@ -1528,7 +1582,7 @@ fun getBuiltinZygiskConfig(): BuiltinZygiskConfig {
     return runCatching {
         val shell = getRootShell()
         val out = ShellUtils.fastCmd(shell, "${getKsuDaemonPath()} zygisk config get").trim()
-        val json = org.json.JSONObject(out)
+        val json = JSONObject(out)
         BuiltinZygiskConfig(
             anonymousMemory = json.optString("anonymous_memory") == "1",
             customLinker = json.optString("custom_linker") == "1",
@@ -1549,7 +1603,7 @@ fun getBuiltinZygiskStatus(): BuiltinZygiskStatus {
     return runCatching {
         val shell = getRootShell()
         val out = ShellUtils.fastCmd(shell, "${getKsuDaemonPath()} zygisk status").trim()
-        val json = org.json.JSONObject(out)
+        val json = JSONObject(out)
         val daemons = json.optJSONArray("daemons")?.let { array ->
             (0 until array.length()).mapNotNull { index ->
                 array.optJSONObject(index)?.toZygiskProcess()
@@ -1579,39 +1633,11 @@ fun getBuiltinZygiskStatus(): BuiltinZygiskStatus {
     }.getOrDefault(BuiltinZygiskStatus())
 }
 
-private fun org.json.JSONObject.toZygiskProcess(): ZygiskProcess =
+private fun JSONObject.toZygiskProcess(): ZygiskProcess =
     ZygiskProcess(
         name = optString("name", ""),
         pid = optInt("pid", 0),
     )
-
-data class ZygiskProcesses(
-    val monitors: List<ZygiskProcess> = emptyList(),
-    val daemons: List<ZygiskProcess> = emptyList(),
-)
-
-/// Monitor and daemon processes of `target`: `builtin` or an installed module's id.
-fun getZygiskProcesses(target: String): ZygiskProcesses {
-    return runCatching {
-        val shell = getRootShell()
-        val out = ShellUtils.fastCmd(
-            shell,
-            "${getKsuDaemonPath()} zygisk processes ${target.ksudShellArg()}"
-        ).trim()
-        val json = org.json.JSONObject(out)
-        ZygiskProcesses(
-            monitors = json.optJSONArray("monitors").toZygiskProcessList(),
-            daemons = json.optJSONArray("daemons").toZygiskProcessList(),
-        )
-    }.getOrDefault(ZygiskProcesses())
-}
-
-private fun org.json.JSONArray?.toZygiskProcessList(): List<ZygiskProcess> =
-    this?.let { array ->
-        (0 until array.length()).mapNotNull { index ->
-            array.optJSONObject(index)?.toZygiskProcess()
-        }
-    }.orEmpty()
 
 /// One Zygisk module the built-in is serving, with the processes it reaches.
 data class InjectedZygiskModule(
@@ -1644,14 +1670,14 @@ fun getInjectedZygiskModules(): List<InjectedZygiskModule> {
     return runCatching {
         val shell = getRootShell()
         val out = ShellUtils.fastCmd(shell, "${getKsuDaemonPath()} zygisk modules").trim()
-        val modules = org.json.JSONObject(out).optJSONArray("modules") ?: return emptyList()
+        val modules = JSONObject(out).optJSONArray("modules") ?: return emptyList()
         (0 until modules.length()).mapNotNull { index ->
             modules.optJSONObject(index)?.toInjectedZygiskModule()
         }
     }.getOrDefault(emptyList())
 }
 
-private fun org.json.JSONObject.toInjectedZygiskModule(): InjectedZygiskModule =
+private fun JSONObject.toInjectedZygiskModule(): InjectedZygiskModule =
     InjectedZygiskModule(
         id = optString("id", ""),
         name = optString("name", ""),
@@ -1674,7 +1700,7 @@ private fun org.json.JSONObject.toInjectedZygiskModule(): InjectedZygiskModule =
         }.orEmpty(),
     )
 
-private fun org.json.JSONArray?.toStringList(): List<String> =
+private fun JSONArray?.toStringList(): List<String> =
     this?.let { array ->
         (0 until array.length()).mapNotNull { index ->
             array.optString(index).ifEmpty { null }
@@ -1687,9 +1713,6 @@ fun setBuiltinZygiskEnabled(enabled: Boolean): Boolean {
     val out = ShellUtils.fastCmd(shell, "${getKsuDaemonPath()} zygisk $action").trim()
     return out == "true"
 }
-
-/// The id ksud uses for the embedded implementation in `zygisk switch`.
-const val BUILTIN_ZYGISK_TARGET = "builtin"
 
 /// Hand the running system to the built-in or to an installed provider module. The switch
 /// is userspace only, so it takes effect at once and returns whether ksud accepted it.
@@ -1722,7 +1745,7 @@ fun getZygiskImplementationInfo(): ZygiskImplementationInfo {
     return runCatching {
         val shell = getRootShell()
         val out = ShellUtils.fastCmd(shell, "${getKsuDaemonPath()} zygisk info").trim()
-        val json = org.json.JSONObject(out)
+        val json = JSONObject(out)
         ZygiskImplementationInfo(
             state = json.optString("state", "none"),
             id = json.optString("id", ""),

@@ -2,10 +2,15 @@ package com.sukisu.nova.data.repository
 
 import android.util.Log
 import com.sukisu.nova.ui.util.controlKpmModule
+import com.sukisu.nova.ui.util.getKpmCommands
+import com.sukisu.nova.ui.util.getKpmHelp
 import com.sukisu.nova.ui.util.getKpmModuleInfo
 import com.sukisu.nova.ui.util.listKpmModules
 import com.sukisu.nova.ui.util.loadKpmModule
+import com.sukisu.nova.ui.util.readKpmKernelLog
+import com.sukisu.nova.ui.util.runKpmModule
 import com.sukisu.nova.ui.util.unloadKpmModule
+import com.sukisu.nova.ui.util.KpmRunResult
 import com.sukisu.nova.ui.viewmodel.KpmViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
@@ -62,6 +67,22 @@ class KpmRepositoryImpl : KpmRepository {
             controlKpmModule(moduleId, args)
         }
     }
+
+    override suspend fun getModuleCommands(moduleId: String): Result<String> = withContext(Dispatchers.IO) {
+        runCatching { getKpmCommands(moduleId) }
+    }
+
+    override suspend fun getModuleHelp(moduleId: String): Result<String> = withContext(Dispatchers.IO) {
+        runCatching { getKpmHelp(moduleId) }
+    }
+
+    override suspend fun runModule(moduleId: String, args: String): Result<KpmRunResult> =
+        withContext(Dispatchers.IO) {
+            runCatching { runKpmModule(moduleId, args) }
+        }
+
+    override suspend fun readKernelLog(moduleId: String): List<String> =
+        readKpmKernelLog(moduleId)
 
     private fun parseModuleInfo(name: String): KpmViewModel.ModuleInfo {
         val info = getKpmModuleInfo(name)

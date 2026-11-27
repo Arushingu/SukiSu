@@ -7,6 +7,7 @@
  */
 use std::{
     ffi::{CString, OsStr},
+    fmt::Write as _,
     fs, io,
     os::unix::ffi::OsStrExt,
     os::unix::fs::PermissionsExt,
@@ -21,6 +22,11 @@ use crate::ksucalls::kpm_io as kpm_ioctl;
 const KPM_DIR: &str = "/data/adb/kpm";
 const KPM_TEXT_BUF_SIZE: usize = 1024;
 const KPM_INFO_BUF_SIZE: usize = 256;
+const KPM_COMMAND_BUF_SIZE: usize = 8192;
+const KPM_RUN_BUF_SIZE: usize = 8192;
+
+const KPM_COMMAND_RECORD_SIZE: usize = 32 + 96 + 160;
+const KPM_COMMAND_HEADER: &str = "KPM-COMMANDS v1";
 
 fn kpm_io(control_code: u32, arg1: u64, arg2: u64) -> Result<i32> {
     let mut ret = -1i32;
@@ -163,6 +169,217 @@ pub fn control(name: &str, args: String) -> Result<i32> {
     )?;
     check_result(&format!("Failed to control KPM module {name}"), ret)?;
     Ok(ret)
+}
+
+fn control_out(name: &str, args: &str) -> Result<(i32, String)> {
+    let name_c = cstring(OsStr::new(name), "KPM module name")?;
+    let args_c = CString::new(args)?;
+    let mut output = vec![0u8; KPM_RUN_BUF_SIZE];
+    let payload = ksu_uapi::ksu_kpm_control_out_cmd {
+        args: args_c.as_ptr() as u64,
+        out: output.as_mut_ptr() as u64,
+        outlen: output.len() as u64,
+    };
+    let ret = kpm_io(
+        ksu_uapi::SUKISU_KPM_CONTROL_OUT,
+        name_c.as_ptr() as u64,
+        std::ptr::from_ref(&payload) as u64,
+    )?;
+    Ok((ret, buf2str(&output)))
+}
+
+/// Run a ctl0 command and return its output without throwing away the module
+/// return code. Old hosts that only know SUKISU_KPM_CONTROL fall back to it.
+pub fn run(name: &str, args: String, json: bool) -> Result<()> {
+    let (mut code, mut output) = control_out(name, &args)?;
+    if code == -libc::EOPNOTSUPP {
+        let name_c = cstring(OsStr::new(name), "KPM module name")?;
+        let args_c = CString::new(args)?;
+        code = kpm_io(
+            ksu_uapi::SUKISU_KPM_CONTROL,
+            name_c.as_ptr() as u64,
+            args_c.as_ptr() as u64,
+        )?;
+        output.clear();
+    }
+
+    if json {
+        println!("{}", serde_json::json!({ "code": code, "output": output }));
+    } else {
+        if !output.is_empty() {
+            print!("{output}");
+            if !output.ends_with('\n') {
+                println!();
+            }
+        }
+        println!("rc={code}");
+    }
+    Ok(())
+}
+
+/// Ask a module for its runtime help through ctl0("help").
+pub fn help(name: &str) -> Result<()> {
+    let (code, output) = control_out(name, "help")?;
+    if output.is_empty() {
+        bail!("KPM module {name} returned no help (rc={code})");
+    }
+    print!("{output}");
+    if !output.ends_with('\n') {
+        println!();
+    }
+    println!("rc={code}");
+    Ok(())
+}
+
+fn u16_at(data: &[u8], off: usize) -> Option<u16> {
+    Some(u16::from_le_bytes(data.get(off..off + 2)?.try_into().ok()?))
+}
+
+fn u32_at(data: &[u8], off: usize) -> Option<u32> {
+    Some(u32::from_le_bytes(data.get(off..off + 4)?.try_into().ok()?))
+}
+
+fn u64_at(data: &[u8], off: usize) -> Option<u64> {
+    Some(u64::from_le_bytes(data.get(off..off + 8)?.try_into().ok()?))
+}
+
+fn elf_section(data: &[u8], wanted: &str) -> Option<Vec<u8>> {
+    if data.get(0..4)? != b"\x7fELF" || data.get(4) != Some(&2) {
+        return None;
+    }
+    let shoff = u64_at(data, 0x28)? as usize;
+    let shentsize = u16_at(data, 0x3a)? as usize;
+    let shnum = u16_at(data, 0x3c)? as usize;
+    let shstrndx = u16_at(data, 0x3e)? as usize;
+    if shentsize < 64 || shnum == 0 || shstrndx >= shnum {
+        return None;
+    }
+    let shstr_hdr = shoff.checked_add(shstrndx.checked_mul(shentsize)?)?;
+    let shstr_off = u64_at(data, shstr_hdr + 24)? as usize;
+    let shstr_size = u64_at(data, shstr_hdr + 32)? as usize;
+    let shstr = data.get(shstr_off..shstr_off.checked_add(shstr_size)?)?;
+
+    for i in 0..shnum {
+        let hdr = shoff.checked_add(i.checked_mul(shentsize)?)?;
+        let name_off = u32_at(data, hdr)? as usize;
+        let name = shstr.get(name_off..)?.split(|&b| b == 0).next()?;
+        if name != wanted.as_bytes() {
+            continue;
+        }
+        let off = u64_at(data, hdr + 24)? as usize;
+        let size = u64_at(data, hdr + 32)? as usize;
+        return data.get(off..off.checked_add(size)?).map(<[u8]>::to_vec);
+    }
+    None
+}
+
+fn kpm_info_name(data: &[u8]) -> Option<String> {
+    let info = elf_section(data, ".kpm.info")?;
+    info.split(|&b| b == 0)
+        .find_map(|entry| entry.strip_prefix(b"name="))
+        .map(|name| String::from_utf8_lossy(name).into_owned())
+}
+
+fn find_kpm_file(name: &str) -> Option<std::path::PathBuf> {
+    if name.is_empty() || name.contains('/') || name.contains('\\') {
+        return None;
+    }
+    let direct = Path::new(KPM_DIR).join(format!("{name}.kpm"));
+    if direct.is_file() {
+        return Some(direct);
+    }
+    for entry in fs::read_dir(KPM_DIR).ok()?.flatten() {
+        let path = entry.path();
+        if path.extension() != Some(OsStr::new("kpm")) {
+            continue;
+        }
+        if let Ok(data) = fs::read(&path)
+            && kpm_info_name(&data).as_deref() == Some(name)
+        {
+            return Some(path);
+        }
+    }
+    None
+}
+
+fn sanitize_command_field(bytes: &[u8]) -> String {
+    let end = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
+    bytes[..end]
+        .iter()
+        .map(|&b| {
+            if b == b'\t' || b == b'\n' || b == b'\r' {
+                b' '
+            } else {
+                b
+            }
+        })
+        .collect::<Vec<u8>>()
+        .into_iter()
+        .map(char::from)
+        .collect()
+}
+
+fn commands_from_file(name: &str) -> Result<String> {
+    let path =
+        find_kpm_file(name).ok_or_else(|| anyhow::anyhow!("KPM file for {name} not found"))?;
+    let data = fs::read(&path).with_context(|| format!("read {}", path.display()))?;
+    let section = elf_section(&data, ".kpm.commands").unwrap_or_default();
+    let mut out = String::from(KPM_COMMAND_HEADER);
+    out.push('\n');
+    for record in section
+        .as_chunks::<KPM_COMMAND_RECORD_SIZE>()
+        .0
+        .iter()
+        .take(16)
+    {
+        let cmd = sanitize_command_field(&record[..32]);
+        let usage = sanitize_command_field(&record[32..128]);
+        let help = sanitize_command_field(&record[128..288]);
+        if cmd.is_empty() {
+            continue;
+        }
+        let _ = writeln!(out, "{cmd}\t{usage}\t{help}");
+    }
+    Ok(out)
+}
+
+/// List the commands declared by a module. Prefer the loaded host's table;
+/// fall back to the installed .kpm file so older boot-image hosts still work.
+pub fn commands(name: &str) -> Result<()> {
+    let name_c = cstring(OsStr::new(name), "KPM module name")?;
+    let mut buf = vec![0u8; KPM_COMMAND_BUF_SIZE];
+    let ret = kpm_io(
+        ksu_uapi::SUKISU_KPM_COMMANDS,
+        name_c.as_ptr() as u64,
+        buf.as_mut_ptr() as u64,
+    )?;
+    if ret >= 0 {
+        let text = buf2str(&buf);
+        if text.starts_with(KPM_COMMAND_HEADER) && text.lines().count() > 1 {
+            print!("{text}");
+            if !text.ends_with('\n') {
+                println!();
+            }
+            return Ok(());
+        }
+    }
+
+    if let Ok(text) = commands_from_file(name) {
+        print!("{text}");
+        if !text.ends_with('\n') {
+            println!();
+        }
+        return Ok(());
+    }
+
+    if ret < 0 {
+        bail!(
+            "Failed to get KPM commands for {name}: {}",
+            io::Error::from_raw_os_error(-ret)
+        );
+    }
+    print!("{}", buf2str(&buf));
+    Ok(())
 }
 
 pub fn num() -> Result<i32> {

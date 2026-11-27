@@ -784,6 +784,18 @@ mod kpm_cmd {
         List,
         /// Get info of a KPM module: info <name>
         Info { name: String },
+        /// List commands declared by a KPM module
+        Commands { name: String },
+        /// Show runtime help from a KPM module
+        Help { name: String },
+        /// Send control command to a KPM module and print its output: run <name> <args>
+        Run {
+            name: String,
+            args: String,
+            /// Emit machine-readable JSON: {"code":..., "output":...}
+            #[arg(long, default_value_t = false)]
+            json: bool,
+        },
         /// Send control command to a KPM module: control <name> <args>
         Control { name: String, args: String },
         /// Print KPM Loader version
@@ -1597,6 +1609,9 @@ pub fn run() -> Result<()> {
                 Kpm::Num => crate::kpm::num().map(|_| ()),
                 Kpm::List => crate::kpm::list(),
                 Kpm::Info { name } => crate::kpm::info(&name),
+                Kpm::Commands { name } => crate::kpm::commands(&name),
+                Kpm::Help { name } => crate::kpm::help(&name),
+                Kpm::Run { name, args, json } => crate::kpm::run(&name, args, json),
                 Kpm::Control { name, args } => {
                     let ret = crate::kpm::control(&name, args)?;
                     println!("{ret}");
