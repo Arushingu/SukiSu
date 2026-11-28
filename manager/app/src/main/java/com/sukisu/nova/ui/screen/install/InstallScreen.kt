@@ -22,6 +22,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.sukisu.nova.R
+import com.sukisu.nova.getKernelRelease
 import com.sukisu.nova.getKernelVersion
 import com.sukisu.nova.ksuApp
 import com.sukisu.nova.ui.LocalUiMode
@@ -157,6 +158,14 @@ fun InstallScreen(
     }
     val kpmKernelModuleAvailable =
         kpmHost == KpmHost.Module || kpmHost == KpmHost.None
+    // A custom kpm.ko is built against one kernel; show the release recorded in
+    // its .modinfo so a wrong download is visible before installing.
+    val kpmKernelRelease = remember { getKernelRelease() }
+    val kpmModuleVermagic by produceState(initialValue = null as String?, kpmKernelModuleUri) {
+        value = kpmKernelModuleUri?.let { uri ->
+            withContext(Dispatchers.IO) { readKoVermagic(context, uri) }
+        }
+    }
     LaunchedEffect(kpmHost) {
         // The boot kernel serves KPM itself; a persisted module toggle from
         // an earlier boot would no longer make sense.
@@ -471,6 +480,8 @@ fun InstallScreen(
         kpmKernelModuleUri = kpmKernelModuleUri,
         kpmKernelModuleAvailable = kpmKernelModuleAvailable,
         kpmBundledModuleAvailable = kpmBundledModuleAvailable,
+        kpmModuleVermagic = kpmModuleVermagic,
+        kpmKernelRelease = kpmKernelRelease,
         canPatchKpm = canPatchKpm,
         rootAvailable = rootAvailable,
         blockModulesEnabled = blockModulesEnabled,

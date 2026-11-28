@@ -1077,11 +1077,15 @@
     <string name="install_kpm_summary">保留、套用或復原核心中的 KPM 修補。</string>
     <string name="install_kpm_kernel_module">安裝為核心模組</string>
     <string name="install_kpm_kernel_module_summary">立即載入；之後每次開機由 ksud 自動載入。</string>
+    <string name="install_kpm_kernel_module_summary_custom">立即載入；之後每次開機由 ksud 自動載入。此內核無內建 kpm.ko，請選擇與之相符的 .ko。</string>
     <string name="install_kpm_module_actions_summary">測試載入：僅本次開機生效。\n移除載入：無論目前是否載入 KPM，都會強制刪除 /data/adb/kpm 下所有 .ko 與 .kpm 啟動副本；若即時卸載失敗，重新啟動後徹底移除。</string>
     <string name="install_kpm_test_load">測試載入</string>
     <string name="install_kpm_remove_load">移除載入</string>
     <string name="install_kpm_module_bundled">內建：%1$s</string>
     <string name="install_kpm_module_bundled_missing">無內建 kpm.ko，請選擇 .ko 檔案</string>
+    <string name="install_kpm_module_vermagic">該 .ko 的內核版本：%1$s</string>
+    <string name="install_kpm_module_vermagic_mismatch">該 .ko 的內核版本：%1$s（目前內核 %2$s）。不影響安裝。</string>
+    <string name="install_kpm_module_vermagic_unknown">無法從 .modinfo 讀取該 .ko 的內核版本</string>
     <string name="install_kpm_module_custom">選擇 kpm.ko</string>
     <string name="install_kpm_module_clear">清除自訂 .ko</string>
     <string name="install_kpm_module_unavailable">無內建 kpm.ko，請先選擇 .ko 檔案。</string>

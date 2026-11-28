@@ -479,22 +479,29 @@ pub fn booted_load() -> Result<()> {
     Ok(())
 }
 
-/// Load the standalone host (`kpm-<kmi>.ko`) before any userspace `.kpm`
-/// module. The file is the persistence marker written by the manager; there
-/// is no post-fs-data.d shell hook.
+/// Load the standalone host (`kpm-<kmi>.ko`, or `kpm-custom.ko` on kernels
+/// without a GKI KMI) before any userspace `.kpm` module. The file is the
+/// persistence marker written by the manager; there is no post-fs-data.d
+/// shell hook.
 fn load_host_module() -> Result<()> {
     if Path::new("/sys/module/kpm").exists() {
         log::info!("KPM: host kpm.ko is already loaded");
         return Ok(());
     }
 
-    let kmi = crate::boot_patch::get_current_kmi()
-        .context("KPM: failed to detect the current KMI for the host kpm.ko")?;
-    let path = Path::new(KPM_DIR).join(format!("kpm-{kmi}.ko"));
-    if !path.is_file() {
-        log::debug!("KPM: no host kpm.ko at {}", path.display());
-        return Ok(());
+    // GKI names the persisted host after its KMI; kernels without a GKI KMI
+    // (vendor 4.x/5.4 trees) stage the same file as `kpm-custom.ko`. Try the
+    // KMI name first so a bundled module still wins when both exist.
+    let kmi = crate::boot_patch::get_current_kmi().ok();
+    let mut candidates = Vec::new();
+    if let Some(kmi) = kmi.as_deref() {
+        candidates.push(Path::new(KPM_DIR).join(format!("kpm-{kmi}.ko")));
     }
+    candidates.push(Path::new(KPM_DIR).join("kpm-custom.ko"));
+    let Some(path) = candidates.into_iter().find(|path| path.is_file()) else {
+        log::debug!("KPM: no host kpm.ko at {}", Path::new(KPM_DIR).display());
+        return Ok(());
+    };
 
     log::info!("KPM: loading host kpm.ko {}", path.display());
     #[cfg(target_os = "android")]

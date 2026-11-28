@@ -302,7 +302,13 @@ internal fun InstallScreenMiuix(
                             ) {
                                 CheckboxPreference(
                                     title = stringResource(R.string.install_kpm_kernel_module),
-                                    summary = stringResource(R.string.install_kpm_kernel_module_summary),
+                                    summary = stringResource(
+                                        if (uiState.kpmBundledModuleAvailable) {
+                                            R.string.install_kpm_kernel_module_summary
+                                        } else {
+                                            R.string.install_kpm_kernel_module_summary_custom
+                                        }
+                                    ),
                                     checked = uiState.kpmKernelModuleEnabled,
                                     onCheckedChange = actions.onToggleKpmKernelModule,
                                 )
@@ -333,6 +339,25 @@ internal fun InstallScreenMiuix(
                                             }
                                         },
                                     )
+                                    if (custom != null) {
+                                        val vermagic = uiState.kpmModuleVermagic
+                                        Text(
+                                            text = when {
+                                                vermagic == null ->
+                                                    stringResource(R.string.install_kpm_module_vermagic_unknown)
+                                                uiState.kpmModuleVermagicMatches == true ->
+                                                    stringResource(R.string.install_kpm_module_vermagic, vermagic)
+                                                else -> stringResource(
+                                                    R.string.install_kpm_module_vermagic_mismatch,
+                                                    vermagic,
+                                                    uiState.kpmKernelRelease,
+                                                )
+                                            },
+                                            style = MiuixTheme.textStyles.footnote2,
+                                            color = colorScheme.onSurfaceVariantSummary,
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                                        )
+                                    }
                                 }
                             }
                             if (uiState.rootAvailable && uiState.kpmKernelModuleAvailable) {

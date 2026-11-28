@@ -1,6 +1,7 @@
 package com.sukisu.nova.ui.util
 
 import android.net.Uri
+import com.sukisu.nova.getKernelRelease
 import com.sukisu.nova.ksuApp
 import com.topjohnwu.superuser.CallbackList
 import java.io.File
@@ -12,12 +13,19 @@ private const val LEGACY_KPM_BOOT_SCRIPT = "/data/adb/post-fs-data.d/kpm-host.sh
 private val KMI_PATTERN = Regex("""android\d+-\d+(?:\.\d+)*""")
 
 /**
+ * Persisted host name used when the kernel has no GKI KMI to name it after.
+ * ksud's boot stage probes the same file, so both sides must agree.
+ */
+private const val KPM_CUSTOM_MODULE = "kpm-custom.ko"
+
+/**
  * Install/load the KPM host as a standalone kernel module (`ksud insmod`).
  *
  * `persist = true` writes the `.ko` to /data/adb/kpm; on the next boot ksud's
- * own post-fs-data path loads `kpm-<kmi>.ko` before the userspace `.kpm`
- * modules.  `persist = false` is a one-boot test load: the temporary file is
- * removed after the module has been loaded.
+ * own post-fs-data path loads `kpm-<kmi>.ko` (or `kpm-custom.ko` when the
+ * kernel has no GKI KMI) before the userspace `.kpm` modules.  `persist = false`
+ * is a one-boot test load: the temporary file is removed after the module has
+ * been loaded.
  *
  * This path never touches the boot image.
  */
@@ -82,9 +90,15 @@ fun installKpmKernelModule(
             onStdout("- /data/adb/ksud is missing; using the manager's bundled libksud")
             appKsud
         }
-        val kmi = read("$ksud boot-info current-kmi")
-        if (!KMI_PATTERN.matches(kmi)) {
-            error("Unexpected current KMI: ${kmi.ifBlank { "<empty>" }}")
+        val kmi = runCatching { read("$ksud boot-info current-kmi") }
+            .getOrNull()
+            ?.trim()
+            ?.takeIf { KMI_PATTERN.matches(it) }
+        // Non-GKI kernels (vendor 4.x/5.4 trees) have no androidN KMI.  Only
+        // the bundled module and the persisted file name depend on it; a .ko
+        // built against the running kernel still loads and test-loads.
+        if (kmi == null) {
+            onStdout("- No GKI KMI on this kernel; a bundled kpm.ko cannot be used")
         }
 
         val loaded = isLoaded()
@@ -94,7 +108,12 @@ fun installKpmKernelModule(
             return FlashResult(0, "", false)
         }
 
-        val fileName = if (persist) "kpm-$kmi.ko" else "kpm-test-$kmi.ko"
+        val fileName = when {
+            persist && kmi != null -> "kpm-$kmi.ko"
+            persist -> KPM_CUSTOM_MODULE
+            kmi != null -> "kpm-test-$kmi.ko"
+            else -> "kpm-test-custom.ko"
+        }
         remotePath = "$KPM_DIR/$fileName"
         cached = File(ksuApp.cacheDir, "kpm-host-${System.currentTimeMillis()}.ko")
         if (customModule != null) {
@@ -103,18 +122,30 @@ fun installKpmKernelModule(
                 cached.outputStream().use { output -> input.copyTo(output) }
             } ?: error("Cannot open the selected .ko")
         } else {
-            val asset = "kpm/modules/kpm-$kmi.ko"
+            val kmiName = kmi ?: error(
+                "No bundled kpm.ko for this kernel; select a matching .ko file"
+            )
+            val asset = "kpm/modules/kpm-$kmiName.ko"
             onStdout("- Using bundled module: $asset")
             try {
                 ksuApp.assets.open(asset).use { input ->
                     cached.outputStream().use { output -> input.copyTo(output) }
                 }
             } catch (e: Exception) {
-                error("No bundled kpm.ko for KMI $kmi; select a matching .ko file")
+                error("No bundled kpm.ko for KMI $kmiName; select a matching .ko file")
             }
         }
 
         validateKpmElf(cached)
+        readKoVermagic(cached)?.let { vermagic ->
+            onStdout("- Module built for kernel: $vermagic")
+            val running = getKernelRelease()
+            // Bundled modules use a generic vermagic on purpose; only a custom
+            // module is expected to match this device's kernel.
+            if (customModule != null && !kpmVermagicMatchesKernel(vermagic, running)) {
+                onStdout("- Note: running kernel is $running; installing anyway, ksud retries with its vermagic")
+            }
+        }
         onStdout("- Staging kpm.ko as $remotePath")
         run(
             "mkdir -p ${KPM_DIR.shellQuote()} && " +

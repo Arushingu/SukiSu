@@ -212,7 +212,13 @@ internal fun InstallScreenMaterial(
                     item(visible = uiState.rootAvailable && uiState.kpmKernelModuleAvailable) {
                         SegmentedCheckboxItem(
                             title = stringResource(R.string.install_kpm_kernel_module),
-                            summary = stringResource(R.string.install_kpm_kernel_module_summary),
+                            summary = stringResource(
+                                if (uiState.kpmBundledModuleAvailable) {
+                                    R.string.install_kpm_kernel_module_summary
+                                } else {
+                                    R.string.install_kpm_kernel_module_summary_custom
+                                }
+                            ),
                             checked = uiState.kpmKernelModuleEnabled,
                             onCheckedChange = actions.onToggleKpmKernelModule,
                         )
@@ -231,7 +237,29 @@ internal fun InstallScreenMaterial(
                         }
                         SegmentedListItem(
                             headlineContent = { Text(stringResource(R.string.install_kpm_module_custom)) },
-                            supportingContent = { Text(summary) },
+                            supportingContent = {
+                                Column {
+                                    Text(summary)
+                                    if (custom != null) {
+                                        val vermagic = uiState.kpmModuleVermagic
+                                        Text(
+                                            text = when {
+                                                vermagic == null ->
+                                                    stringResource(R.string.install_kpm_module_vermagic_unknown)
+                                                uiState.kpmModuleVermagicMatches == true ->
+                                                    stringResource(R.string.install_kpm_module_vermagic, vermagic)
+                                                else -> stringResource(
+                                                    R.string.install_kpm_module_vermagic_mismatch,
+                                                    vermagic,
+                                                    uiState.kpmKernelRelease,
+                                                )
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            },
                             onClick = actions.onSelectKpmKernelModule,
                             trailingContent = {
                                 if (custom != null) {
