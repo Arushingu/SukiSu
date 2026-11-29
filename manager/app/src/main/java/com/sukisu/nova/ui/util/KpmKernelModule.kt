@@ -326,8 +326,19 @@ private data class ShellResult(val code: Int, val err: String, val out: String) 
 
 private fun validateKpmElf(file: File) {
     check(file.isFile && file.length() >= 1024) { "Selected .ko is empty" }
-    val header = file.inputStream().use { it.readNBytes(64) }
-    check(header.size == 64) { "Selected .ko is truncated" }
+    // InputStream.readNBytes is Android 13 (API 33) and later; manager supports
+    // API 24, so read the fixed-size header manually.
+    val header = ByteArray(64)
+    val read = file.inputStream().use { stream ->
+        var offset = 0
+        while (offset < header.size) {
+            val count = stream.read(header, offset, header.size - offset)
+            if (count < 0) break
+            offset += count
+        }
+        offset
+    }
+    check(read == header.size) { "Selected .ko is truncated" }
     check(
         header[0] == 0x7f.toByte() && header[1] == 'E'.code.toByte() &&
             header[2] == 'L'.code.toByte() && header[3] == 'F'.code.toByte()
