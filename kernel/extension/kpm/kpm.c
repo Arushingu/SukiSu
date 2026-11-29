@@ -25,7 +25,13 @@ long __nocfi sukisu_kpm_bridge(unsigned long op, unsigned long a1, unsigned long
                               unsigned long a3, unsigned long a4)
 {
 #ifdef CONFIG_ARM64
-    typedef long (*handler_t)(const struct pt_regs *);
+    /*
+     * Both transports take the frame in x0.  The second argument is the
+     * truncate length on < 4.17 and is ignored by the __arm64_sys_truncate
+     * wrapper, so one prototype covers both; this function is __nocfi, so the
+     * widened prototype is not type-checked.
+     */
+    typedef long (*handler_t)(const struct pt_regs *, long);
     static handler_t handler;
     struct pt_regs regs = { 0 };
     handler_t fn = READ_ONCE(handler);
@@ -34,6 +40,15 @@ long __nocfi sukisu_kpm_bridge(unsigned long op, unsigned long a1, unsigned long
         fn = (handler_t)find_kernel_symbol_exact("__arm64_sys_truncate");
         if (!fn) fn = (handler_t)find_kernel_symbol_exact("__arm64_sys_truncate.cfi_jt");
         if (!fn) fn = (handler_t)find_kernel_symbol_exact("__arm64_sys_truncate.cfi");
+        /*
+         * Linux < 4.17 has no syscall wrapper: sys_truncate(path, length) is
+         * the real body.  kpm-lkm hooks its entry and, instead of a user path,
+         * accepts a kernel pointer to the same synthetic frame; ordinary
+         * truncate() calls carry a user address and pass through untouched.
+         */
+        if (!fn) fn = (handler_t)find_kernel_symbol_exact("sys_truncate");
+        if (!fn) fn = (handler_t)find_kernel_symbol_exact("sys_truncate.cfi_jt");
+        if (!fn) fn = (handler_t)find_kernel_symbol_exact("sys_truncate.cfi");
         if (!fn) return -EOPNOTSUPP;
         WRITE_ONCE(handler, fn);
     }
@@ -45,13 +60,13 @@ long __nocfi sukisu_kpm_bridge(unsigned long op, unsigned long a1, unsigned long
     regs.regs[1] = SUKISU_KPM_PROBE;
     /* Without KP this is a real truncate handler: the magic is a non-userspace
      * address and yields an error, not a function pointer. */
-    if (fn(&regs) != SUKISU_KPM_ABI_VERSION) return -EOPNOTSUPP;
+    if (fn(&regs, 0) != SUKISU_KPM_ABI_VERSION) return -EOPNOTSUPP;
     regs.regs[1] = op;
     regs.regs[2] = a1;
     regs.regs[3] = a2;
     regs.regs[4] = a3;
     regs.regs[5] = a4;
-    return fn(&regs);
+    return fn(&regs, 0);
 #else
     return -EOPNOTSUPP;
 #endif
