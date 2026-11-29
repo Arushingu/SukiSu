@@ -134,7 +134,7 @@ struct CommandOutcome {
 }
 
 impl CommandOutcome {
-    fn success() -> Self {
+    const fn success() -> Self {
         Self {
             ok: true,
             message: None,
@@ -142,7 +142,7 @@ impl CommandOutcome {
         }
     }
 
-    fn failure(message: String, reboot_required: bool) -> Self {
+    const fn failure(message: String, reboot_required: bool) -> Self {
         Self {
             ok: false,
             message: Some(message),
@@ -397,8 +397,9 @@ fn read_blocked_modules() -> (Vec<String>, BlockedSource) {
     if let Ok(raw) = fs::read_to_string(MODULE_BLACKLIST_PATH) {
         return (parse_blocked_names(&raw), BlockedSource::Sysfs);
     }
-    match fs::read_to_string(CMDLINE_PATH) {
-        Ok(cmdline) => {
+    fs::read_to_string(CMDLINE_PATH).map_or_else(
+        |_| (Vec::new(), BlockedSource::None),
+        |cmdline| {
             let names = blocked_from_cmdline(&cmdline);
             let source = if names.is_empty() {
                 BlockedSource::None
@@ -406,19 +407,16 @@ fn read_blocked_modules() -> (Vec<String>, BlockedSource) {
                 BlockedSource::Cmdline
             };
             (names, source)
-        }
-        Err(_) => (Vec::new(), BlockedSource::None),
-    }
+        },
+    )
 }
 
 /// The `block_modules=` list SukiSU itself was configured with. The kernel
 /// keeps its parsed copy in a root-readable module parameter; kernels that
 /// predate it simply have no file, so nothing gets marked.
 fn read_sukisu_block_modules() -> Vec<String> {
-    match fs::read_to_string(KSU_BLOCK_MODULES_PATH) {
-        Ok(raw) => parse_blocked_names(&raw),
-        Err(_) => Vec::new(),
-    }
+    fs::read_to_string(KSU_BLOCK_MODULES_PATH)
+        .map_or_else(|_| Vec::new(), |raw| parse_blocked_names(&raw))
 }
 
 /// Keep only configured names that made it into the effective blacklist; a
@@ -681,16 +679,16 @@ fn visit_removal_order(
 /// # Errors
 /// Returns an error when the manifest cannot be read or the JSON serialization fails.
 pub fn list() -> Result<()> {
-    let (manifest, manifest_readable) = match read_manifest_text()? {
-        Some(text) => match parse_manifest(&text) {
+    let (manifest, manifest_readable) = read_manifest_text()?.map_or_else(
+        || (KmodManifest::default(), true),
+        |text| match parse_manifest(&text) {
             Ok(manifest) => (manifest, true),
             Err(error) => {
                 warn!("kmod: {error:#}");
                 (KmodManifest::default(), false)
             }
         },
-        None => (KmodManifest::default(), true),
-    };
+    );
     let loaded = read_loaded_modules();
     let (blocked, blocked_source) = read_blocked_modules();
     let blocked_by_sukisu = sukisu_blocked_subset(read_sukisu_block_modules(), &blocked);
