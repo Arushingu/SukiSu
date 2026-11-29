@@ -9,28 +9,114 @@ import java.io.InputStream
 /** Kernel modules are small; refuse to slurp a mistyped huge file. */
 private const val MAX_KO_BYTES = 32 * 1024 * 1024
 
+/** A relocatable ELF object (`e_type`). Offset 16 in a 64-bit ELF header. */
+private const val ELF_TYPE_REL = 1
+
+private const val ELF_MACHINE_AARCH64 = 0xB7
+private const val ELF_MACHINE_X86_64 = 0x3E
+
+/**
+ * The `.modinfo` entries the kernel module installer needs. `name` and
+ * `vermagic` are null when the module does not declare them; the arrays are
+ * empty in the same situation.
+ */
+data class KoModInfo(
+    val name: String?,
+    val vermagic: String?,
+    val depends: List<String>,
+    val softdep: List<String>,
+)
+
+/** Why a selected file cannot be used as a kernel module. */
+enum class KoProbeFailure {
+    /** The URI/file could not be opened. */
+    UNREADABLE,
+
+    /** The file is empty. */
+    EMPTY,
+
+    /** The file exceeds [MAX_KO_BYTES]. */
+    TOO_LARGE,
+
+    /** Missing the ELF magic or too short to hold a header. */
+    NOT_ELF,
+
+    /** ELF32 or big-endian: Android kernels load ELF64 little-endian only. */
+    NOT_64BIT_LE,
+
+    /** A shared object/executable rather than a relocatable kernel module. */
+    NOT_RELOCATABLE,
+
+    /** Neither AArch64 nor x86-64. */
+    UNSUPPORTED_ARCH,
+}
+
+data class KoProbeResult(
+    val info: KoModInfo? = null,
+    val failure: KoProbeFailure? = null,
+) {
+    val isValid: Boolean get() = info != null
+}
+
+/**
+ * Reads the `.modinfo` metadata of a kernel module. Returns null for anything
+ * that is not a readable 64-bit little-endian relocatable ELF.
+ */
+fun readKoModInfo(context: Context, uri: Uri): KoModInfo? = probeKoModule(context, uri).info
+
+fun readKoModInfo(file: File): KoModInfo? = probeKoModule(file).info
+
 /**
  * Kernel release recorded in a kernel module's `.modinfo` section
  * (`vermagic=<release> ...`). The value is the `uname -r` string the module
  * was built against, which is what the loader compares before insmod.
  */
-fun readKoVermagic(context: Context, uri: Uri): String? = runCatching {
-    context.contentResolver.openInputStream(uri)?.use { readAtMost(it, MAX_KO_BYTES) }
-}.getOrNull()?.let(::parseKoVermagic)
+fun readKoVermagic(context: Context, uri: Uri): String? = readKoModInfo(context, uri)?.vermagic
 
-fun readKoVermagic(file: File): String? = runCatching {
-    if (file.isFile && file.length() in 1L..MAX_KO_BYTES.toLong()) file.readBytes() else null
-}.getOrNull()?.let(::parseKoVermagic)
+fun readKoVermagic(file: File): String? = readKoModInfo(file)?.vermagic
 
-private fun readAtMost(input: InputStream, limit: Int): ByteArray {
+/**
+ * Parses a kernel module and reports exactly why it was rejected, so the
+ * installer dialog can show a useful warning instead of a generic failure.
+ */
+fun probeKoModule(context: Context, uri: Uri): KoProbeResult {
+    return try {
+        val input = context.contentResolver.openInputStream(uri)
+            ?: return KoProbeResult(failure = KoProbeFailure.UNREADABLE)
+        val bytes = input.use { readCapped(it) }
+        when {
+            // readCapped only returns null when the file exceeds the cap.
+            bytes == null -> KoProbeResult(failure = KoProbeFailure.TOO_LARGE)
+            bytes.isEmpty() -> KoProbeResult(failure = KoProbeFailure.EMPTY)
+            else -> probeKoBytes(bytes)
+        }
+    } catch (_: Exception) {
+        KoProbeResult(failure = KoProbeFailure.UNREADABLE)
+    }
+}
+
+fun probeKoModule(file: File): KoProbeResult = try {
+    when {
+        !file.isFile -> KoProbeResult(failure = KoProbeFailure.UNREADABLE)
+        file.length() <= 0 -> KoProbeResult(failure = KoProbeFailure.EMPTY)
+        file.length() > MAX_KO_BYTES.toLong() -> KoProbeResult(failure = KoProbeFailure.TOO_LARGE)
+        else -> probeKoBytes(file.readBytes())
+    }
+} catch (_: Exception) {
+    KoProbeResult(failure = KoProbeFailure.UNREADABLE)
+}
+
+/** Reads at most [MAX_KO_BYTES]; null when the stream is larger. */
+private fun readCapped(input: InputStream): ByteArray? {
     val output = ByteArrayOutputStream()
     val chunk = ByteArray(64 * 1024)
     var total = 0
-    while (total < limit) {
-        val read = input.read(chunk, 0, minOf(chunk.size, limit - total))
+    while (true) {
+        val read = input.read(chunk)
         if (read < 0) break
-        output.write(chunk, 0, read)
         total += read
+        if (total > MAX_KO_BYTES) return null
+        output.write(chunk, 0, read)
     }
     return output.toByteArray()
 }
@@ -48,19 +134,18 @@ fun kpmVermagicMatchesKernel(vermagic: String, kernelRelease: String): Boolean {
     return release == kernelRelease || kernelRelease.startsWith(release)
 }
 
-/**
- * Reads the AArch64 `vermagic=` entry from a relocatable ELF. Returns null for
- * anything that is not a readable 64-bit little-endian module with `.modinfo`.
- */
-private fun parseKoVermagic(bytes: ByteArray): String? {
-    if (bytes.size < 0x40) return null
+private fun probeKoBytes(bytes: ByteArray): KoProbeResult {
+    if (bytes.size > MAX_KO_BYTES) return KoProbeResult(failure = KoProbeFailure.TOO_LARGE)
+    if (bytes.size < 0x40) return KoProbeResult(failure = KoProbeFailure.NOT_ELF)
     if (bytes[0] != 0x7f.toByte() || bytes[1] != 'E'.code.toByte() ||
         bytes[2] != 'L'.code.toByte() || bytes[3] != 'F'.code.toByte()
     ) {
-        return null
+        return KoProbeResult(failure = KoProbeFailure.NOT_ELF)
     }
-    // ELFCLASS64 + ELFDATA2LSB; kpm.ko is always an AArch64 module.
-    if (bytes[4].toInt() != 2 || bytes[5].toInt() != 1) return null
+    // ELFCLASS64 + ELFDATA2LSB.
+    if (bytes[4].toInt() != 2 || bytes[5].toInt() != 1) {
+        return KoProbeResult(failure = KoProbeFailure.NOT_64BIT_LE)
+    }
 
     fun u16(offset: Int): Int {
         if (offset < 0 || offset + 2 > bytes.size) return -1
@@ -83,6 +168,12 @@ private fun parseKoVermagic(bytes: ByteArray): String? {
         return value
     }
 
+    if (u16(16) != ELF_TYPE_REL) return KoProbeResult(failure = KoProbeFailure.NOT_RELOCATABLE)
+    val machine = u16(18)
+    if (machine != ELF_MACHINE_AARCH64 && machine != ELF_MACHINE_X86_64) {
+        return KoProbeResult(failure = KoProbeFailure.UNSUPPORTED_ARCH)
+    }
+
     val sectionTableOffset = u64(0x28)
     val sectionEntrySize = u16(0x3a)
     val sectionCount = u16(0x3c)
@@ -91,7 +182,8 @@ private fun parseKoVermagic(bytes: ByteArray): String? {
         sectionNamesIndex < 0 || sectionNamesIndex >= sectionCount ||
         sectionTableOffset + sectionEntrySize.toLong() * sectionCount > bytes.size
     ) {
-        return null
+        // A valid module always carries a section table; refuse to guess.
+        return KoProbeResult(failure = KoProbeFailure.NOT_RELOCATABLE)
     }
 
     fun sectionHeader(index: Int): Int = (sectionTableOffset + index.toLong() * sectionEntrySize).toInt()
@@ -100,33 +192,75 @@ private fun parseKoVermagic(bytes: ByteArray): String? {
 
     val namesOffset = sectionOffset(sectionNamesIndex)
     val namesSize = sectionSize(sectionNamesIndex)
-    if (namesOffset < 0 || namesSize <= 0 || namesOffset + namesSize > bytes.size) return null
+    if (namesOffset < 0 || namesSize <= 0 || namesOffset + namesSize > bytes.size) {
+        return KoProbeResult(failure = KoProbeFailure.NOT_RELOCATABLE)
+    }
 
     fun sectionName(nameOffset: Long): String? {
         if (nameOffset < 0 || nameOffset >= namesSize) return null
         val start = (namesOffset + nameOffset).toInt()
+        val limit = (namesOffset + namesSize).toInt()
         var end = start
-        while (end < bytes.size && bytes[end] != 0.toByte()) end++
+        while (end < limit && bytes[end] != 0.toByte()) end++
         return String(bytes, start, end - start, Charsets.UTF_8)
     }
+
+    var name: String? = null
+    var vermagic: String? = null
+    val depends = ArrayList<String>()
+    val softdep = ArrayList<String>()
 
     for (index in 0 until sectionCount) {
         if (sectionName(u32(sectionHeader(index))) != ".modinfo") continue
         val offset = sectionOffset(index)
         val size = sectionSize(index)
-        if (offset < 0 || size <= 0 || offset + size > bytes.size) return null
+        if (offset < 0 || size <= 0 || offset + size > bytes.size) {
+            return KoProbeResult(failure = KoProbeFailure.NOT_RELOCATABLE)
+        }
         var start = offset.toInt()
         val end = start + size.toInt()
         while (start < end) {
             var stop = start
             while (stop < end && bytes[stop] != 0.toByte()) stop++
             val entry = String(bytes, start, stop - start, Charsets.UTF_8)
-            if (entry.startsWith("vermagic=")) {
-                return entry.substringAfter('=').trim().ifEmpty { null }
+            when {
+                entry.startsWith("name=") ->
+                    name = entry.substringAfter('=').trim().ifEmpty { null }
+
+                entry.startsWith("vermagic=") ->
+                    vermagic = entry.substringAfter('=').trim().ifEmpty { null }
+
+                entry.startsWith("depends=") ->
+                    depends += splitModinfoNames(entry.substringAfter('='))
+
+                entry.startsWith("softdep=") ->
+                    softdep += parseSoftdep(entry.substringAfter('='))
             }
             start = stop + 1
         }
-        return null
+        break
     }
-    return null
+
+    return KoProbeResult(
+        info = KoModInfo(
+            name = name,
+            vermagic = vermagic,
+            depends = depends.distinct(),
+            softdep = softdep.distinct(),
+        ),
+    )
 }
+
+private fun splitModinfoNames(value: String): List<String> =
+    value.split(',', ' ', '\t')
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+
+/**
+ * `softdep=` is written as `pre: foo bar post: baz`. The order markers are
+ * not module names, so drop any token ending in `:` and keep the rest.
+ */
+private fun parseSoftdep(value: String): List<String> =
+    value.split(',', ' ', '\t')
+        .map { it.trim().trimEnd(',') }
+        .filter { it.isNotEmpty() && !it.endsWith(':') }

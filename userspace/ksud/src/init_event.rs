@@ -146,6 +146,9 @@ pub fn on_post_fs_data() -> Result<()> {
         warn!("KPM: boot load failed: {e}");
     }
 
+    // Load loose kernel modules owned by `ksud kmod` before module scripts run.
+    crate::kmod::boot_load(crate::kmod::BootStage::PostFsData);
+
     // A disabled built-in kept its files for the rest of the session so a running
     // monitor was not disturbed; this boot is where they go.
     builtin_zygisk_step("cleanup", crate::builtin_zygisk::cleanup_disabled);
@@ -254,6 +257,7 @@ pub fn on_services() {
     // being started right now, and a `ctl rearm` would race the fork injection it is
     // already performing. The late attach belongs to boot completed.
     builtin_zygisk_step("monitor", crate::builtin_zygisk::ensure_monitor);
+    crate::kmod::boot_load(crate::kmod::BootStage::Service);
     run_stage("service", ScriptWait::NoWait);
 }
 

@@ -151,6 +151,7 @@ fun ModulePager(
             viewModel.dismissConfirmRequest()
         },
         onOpenRepo = { navigator.push(Route.ModuleRepo) },
+        onOpenKernelModules = { navigator.push(Route.KernelModules) },
         onToggleSortActionFirst = {
             viewModel.toggleSortActionFirst()
         },

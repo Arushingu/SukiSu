@@ -132,7 +132,7 @@ import com.sukisu.nova.ui.screen.executemoduleaction.ExecuteModuleActionScreen
 import com.sukisu.nova.ui.screen.flash.FlashScreen
 import com.sukisu.nova.ui.screen.home.HomePager
 import com.sukisu.nova.ui.screen.install.InstallScreen
-import com.sukisu.nova.ui.screen.kernelmodules.KernelModulesScreen
+import com.sukisu.nova.ui.screen.kernelmodules.KernelModuleInstallerScreen
 import com.sukisu.nova.ui.screen.kpm.KpmScreen
 import com.sukisu.nova.ui.screen.module.ModulePager
 import com.sukisu.nova.ui.screen.modulerepo.ModuleRepoDetailScreen
@@ -523,7 +523,7 @@ class MainActivity : ComponentActivity() {
                                 entry<Route.SuSFS>(swipeDismiss = swipeDismiss)  { key -> SuSFSScreen(key.tab) }
                                 entry<Route.Tool>(swipeDismiss = swipeDismiss)  { ToolsScreen() }
                                 entry<Route.UmountManager>(swipeDismiss = swipeDismiss)  { UmountManagerScreen() }
-                                entry<Route.KernelModules>(swipeDismiss = swipeDismiss)  { KernelModulesScreen() }
+                                entry<Route.KernelModules>(swipeDismiss = swipeDismiss)  { KernelModuleInstallerScreen() }
                                 entry<Route.DynamicManagers>(swipeDismiss = swipeDismiss) { DynamicManagersScreen() }
                                 entry<Route.Extensions>(swipeDismiss = swipeDismiss) { ExtensionsScreen() }
                                 entry<Route.CpuSpoof>(swipeDismiss = swipeDismiss) { CpuSpoofScreen() }

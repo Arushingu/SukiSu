@@ -11,8 +11,8 @@ use crate::module::regenerate_preinit;
 #[cfg(target_arch = "aarch64")]
 use crate::susfs;
 use crate::{
-    apk_sign, assets, debug, defs, init_event, ksu_uapi, ksucalls, module, module_config, sulog,
-    umount, utils,
+    apk_sign, assets, debug, defs, init_event, kmod, ksu_uapi, ksucalls, module, module_config,
+    sulog, umount, utils,
 };
 
 /// KernelSU userspace cli
@@ -35,6 +35,12 @@ enum Commands {
     Module {
         #[command(subcommand)]
         command: Module,
+    },
+
+    /// Manage loose kernel modules (.ko) installed under /data/adb/kmods
+    Kmod {
+        #[command(subcommand)]
+        command: KmodCommand,
     },
 
     /// Manage built-in Zygisk
@@ -458,6 +464,86 @@ enum PreinitCmd {
     Status,
     /// re-enable preinit after it was disabled by repeated failed boots
     Reset,
+}
+
+#[derive(clap::Subcommand, Debug)]
+enum KmodCommand {
+    /// List managed and loaded kernel modules as JSON
+    List,
+
+    /// Install a kernel module (.ko) into /data/adb/kmods
+    Install {
+        /// path to the .ko file
+        file: PathBuf,
+
+        /// module name (derived from .modinfo when omitted)
+        #[arg(long)]
+        name: Option<String>,
+
+        /// how the module is loaded
+        #[arg(long, value_enum, default_value = "ksud")]
+        method: kmod::LoadMethod,
+
+        /// custom load command (%s = path, %a = parameters)
+        #[arg(long, allow_hyphen_values = true)]
+        command: Option<String>,
+
+        /// module load parameters
+        #[arg(long, allow_hyphen_values = true)]
+        params: Option<String>,
+
+        /// load automatically during boot
+        #[arg(long, value_enum, default_value = "off")]
+        boot_stage: kmod::BootStage,
+
+        /// load immediately after installing
+        #[arg(long)]
+        load: bool,
+    },
+
+    /// Update the load settings of a managed module
+    Update {
+        /// module name
+        name: String,
+
+        /// how the module is loaded
+        #[arg(long, value_enum)]
+        method: Option<kmod::LoadMethod>,
+
+        /// custom load command (%s = path, %a = parameters)
+        #[arg(long, allow_hyphen_values = true)]
+        command: Option<String>,
+
+        /// module load parameters
+        #[arg(long, allow_hyphen_values = true)]
+        params: Option<String>,
+
+        /// load automatically during boot
+        #[arg(long, value_enum)]
+        boot_stage: Option<kmod::BootStage>,
+
+        /// unload and load again after saving
+        #[arg(long)]
+        load: bool,
+    },
+
+    /// Load a managed module, dependencies first
+    Load {
+        /// module name
+        name: String,
+    },
+
+    /// Unload a kernel module without deleting its file
+    Unload {
+        /// module name
+        name: String,
+    },
+
+    /// Unload and delete a managed module
+    Remove {
+        /// module name
+        name: String,
+    },
 }
 
 #[derive(clap::Subcommand, Debug)]
@@ -1142,6 +1228,51 @@ pub fn run() -> Result<()> {
                         }
                     }
                 }
+            }
+        }
+        Commands::Kmod { command } => {
+            utils::switch_mnt_ns(1)?;
+            match command {
+                KmodCommand::List => kmod::list(),
+                KmodCommand::Install {
+                    file,
+                    name,
+                    method,
+                    command,
+                    params,
+                    boot_stage,
+                    load,
+                } => {
+                    let options = kmod::InstallOptions {
+                        name: name.as_deref(),
+                        method,
+                        command: command.as_deref().unwrap_or_default(),
+                        params: params.as_deref().unwrap_or_default(),
+                        boot_stage,
+                        load_now: load,
+                    };
+                    kmod::install(&file, &options)
+                }
+                KmodCommand::Update {
+                    name,
+                    method,
+                    command,
+                    params,
+                    boot_stage,
+                    load,
+                } => {
+                    let options = kmod::UpdateOptions {
+                        method,
+                        command: command.as_deref(),
+                        params: params.as_deref(),
+                        boot_stage,
+                        reload: load,
+                    };
+                    kmod::update(&name, &options)
+                }
+                KmodCommand::Load { name } => kmod::load(&name),
+                KmodCommand::Unload { name } => kmod::unload(&name),
+                KmodCommand::Remove { name } => kmod::remove(&name),
             }
         }
         Commands::Install {

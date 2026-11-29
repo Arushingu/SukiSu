@@ -36,6 +36,8 @@ mod feature_id;
 mod hot_install;
 #[cfg(target_os = "android")]
 mod init_event;
+#[cfg(target_os = "android")]
+mod kmod;
 #[cfg(target_arch = "aarch64")]
 mod kpm;
 #[cfg(target_os = "android")]

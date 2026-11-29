@@ -104,10 +104,6 @@ fun ToolsMiuix(
                         onSelinuxToggle = actions.onSelinuxToggle
                     )
 
-                    KernelModulesSectionMiuix(
-                        onOpen = actions.onOpenKernelModules
-                    )
-
                     AllowlistBackupSectionMiuix(
                         onBackup = actions.onBackupAllowlist,
                         onRestore = actions.onRestoreAllowlist
@@ -144,32 +140,6 @@ private fun SelinuxToggleSectionMiuix(
             checked = selinuxEnforcing,
             enabled = !selinuxLoading,
             onCheckedChange = onSelinuxToggle
-        )
-    }
-}
-
-@Composable
-private fun KernelModulesSectionMiuix(
-    onOpen: () -> Unit,
-) {
-    AppCard(
-        modifier = Modifier
-            .padding(top = 12.dp)
-            .fillMaxWidth(),
-    ) {
-        val title = customText(CustomTextKey.PAGE_KERNEL_MODULES)
-        ArrowPreference(
-            title = title,
-            summary = stringResource(R.string.tools_kernel_modules_summary),
-            startAction = {
-                Icon(
-                    imageVector = Icons.Rounded.Memory,
-                    modifier = Modifier.padding(end = 6.dp),
-                    contentDescription = title,
-                    tint = colorScheme.onBackground
-                )
-            },
-            onClick = onOpen
         )
     }
 }

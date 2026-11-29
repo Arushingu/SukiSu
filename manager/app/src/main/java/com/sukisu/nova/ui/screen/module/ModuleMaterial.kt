@@ -63,6 +63,7 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
@@ -301,6 +302,14 @@ fun ModulePagerMaterial(
                 },
                 actions = {
                     var showDropdown by remember { mutableStateOf(false) }
+                    IconButton(
+                        onClick = actions.onOpenKernelModules,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Memory,
+                            contentDescription = stringResource(R.string.kmod_title),
+                        )
+                    }
                     IconButton(
                         onClick = { showDropdown = true }
                     ) {
