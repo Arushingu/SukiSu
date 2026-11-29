@@ -701,7 +701,7 @@ private fun StatsRow(
     val tiles = buildList {
         state.superuserCount?.let { add(Triple(it, R.string.superuser, actions.onSuperuserClick)) }
         state.moduleCount?.let { add(Triple(it, R.string.module, actions.onModuleClick)) }
-        state.kpmCount?.let { add(Triple(it, R.string.kpm_title, null)) }
+        state.kpmCount?.let { add(Triple(it, R.string.kpm_title, actions.onKpmClick)) }
     }
     if (tiles.isEmpty()) return
 

@@ -333,14 +333,23 @@ class HomeViewModel(
         }
     }
 
-    private fun loadCounts(lkmMode: Boolean?, preview: Boolean, modulesJson: String?): Triple<Int?, Int?, Int?> {
+    private fun loadCounts(preview: Boolean, modulesJson: String?): Triple<Int?, Int?, Int?> {
         // The allowlist and KPM live in the kernel; there is nothing to count without one.
         val superuserCount = if (preview) null else runCatching { getSuperuserCount() }.getOrNull()
         val moduleCount = modulesJson?.let(::getHomeModuleCount)
-        // KPM only exists on built-in kernels.
-        val kpmCount = if (preview || lkmMode == true) null else runCatching {
+        // KPM may be served by the boot image's kpimg or by a separately loaded
+        // kpm.ko, so it can exist on LKM kernels too; probe the host instead of
+        // assuming built-in and hide the tile when no host answers.
+        val kpmCount = if (preview) null else runCatching {
             val version = getKpmVersion()
-            if (version.isEmpty() || version.contains("Error", ignoreCase = true)) null else getKpmModuleCount()
+            if (version.isEmpty() ||
+                version.contains("Error", ignoreCase = true) ||
+                version.contains("unsupported", ignoreCase = true)
+            ) {
+                null
+            } else {
+                getKpmModuleCount()
+            }
         }.getOrNull()
         return Triple(superuserCount, moduleCount, kpmCount)
     }
@@ -362,7 +371,7 @@ class HomeViewModel(
         val modulesJson = if (isRootAvailable) runCatching { listModules() }.getOrNull() else null
         currentCoroutineContext().ensureActive()
         val counts = if (isRootAvailable) {
-            loadCounts(lkmMode, isPreviewMode, modulesJson)
+            loadCounts(isPreviewMode, modulesJson)
         } else {
             Triple(null, null, null)
         }
