@@ -514,6 +514,8 @@ class MainActivity : ComponentActivity() {
                                         key.selectedSlot,
                                         key.kpmPatchEnabled,
                                         key.kpmUndoPatch,
+                                        key.kpmModuleEnabled,
+                                        key.kpmModuleUri,
                                         onBackEnabledChange = { enabled ->
                                             if (navigator.current() == key) kernelFlashBackEnabled = enabled
                                         },

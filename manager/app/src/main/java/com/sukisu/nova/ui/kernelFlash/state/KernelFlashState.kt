@@ -9,6 +9,7 @@ import com.sukisu.nova.ui.kernelFlash.util.AssetsUtil
 import com.sukisu.nova.ui.kernelFlash.util.KpmTools
 import com.sukisu.nova.ui.util.getRootShell
 import com.sukisu.nova.ui.util.install
+import com.sukisu.nova.ui.util.installKpmKernelModule
 import com.sukisu.nova.ui.util.rootAvailable
 import com.topjohnwu.superuser.ShellUtils
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -73,7 +74,9 @@ class HorizonKernelWorker(
     private val uri: Uri,
     private val slot: String? = null,
     private val kpmPatchEnabled: Boolean = false,
-    private val kpmUndoPatch: Boolean = false
+    private val kpmUndoPatch: Boolean = false,
+    private val kpmModuleEnabled: Boolean = false,
+    private val kpmModuleUri: Uri? = null
 ) : Thread() {
     private val sessionDir = File(context.filesDir, "kernel_flash")
     private val filePath = File(sessionDir, "kernel.zip").absolutePath
@@ -150,6 +153,23 @@ class HorizonKernelWorker(
                 install()
             } catch (e: Exception) {
                 state.updateStep("ksud update skipped: ${e.message}")
+            }
+
+            // A new kernel only takes effect after the reboot, so the kpm.ko is
+            // staged for ksud's boot stage instead of being loaded into the
+            // kernel that is still running.
+            if (kpmModuleEnabled) {
+                state.updateStep(context.getString(R.string.kpm_module_installing))
+                val result = installKpmKernelModule(
+                    customModule = kpmModuleUri,
+                    persist = true,
+                    onStdout = state::addLog,
+                    onStderr = state::addLog,
+                    loadNow = false,
+                )
+                if (result.code != 0) {
+                    state.addLog(result.err.ifBlank { "KPM kernel module setup failed" })
+                }
             }
         } catch (e: Exception) {
             failure = e

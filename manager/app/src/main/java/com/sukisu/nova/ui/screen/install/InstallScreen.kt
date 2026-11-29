@@ -255,57 +255,78 @@ fun InstallScreen(
 
     val blockModulesInvalidMessage = stringResource(R.string.install_block_modules_invalid)
     val doInstall: () -> Unit = {
-        if (isStandaloneKpmModule && kpmKernelModuleAvailable) {
-            if (kpmKernelModuleUri == null && !kpmBundledModuleAvailable) {
+        val wantKpmModule =
+            rootAvailable && kpmKernelModuleEnabled && kpmKernelModuleAvailable
+        val method = installMethod
+        // A kpm.ko host and the boot-image KPM patch are two different hosts;
+        // enabling the module leaves the boot image's KPM state untouched.
+        val bootKpmEnabled = kpmEnabled && !wantKpmModule
+        val bootKpmUndo = kpmUndo && !wantKpmModule
+        when {
+            wantKpmModule && kpmKernelModuleUri == null && !kpmBundledModuleAvailable ->
                 showMessage(resources.getString(R.string.install_kpm_module_unavailable))
-            } else {
+
+            method == null && wantKpmModule ->
                 navigator.push(Route.Flash(FlashIt.InstallKpmModule(kpmKernelModuleUri)))
-            }
-        } else if (isStandaloneKpm) {
-            navigator.push(Route.Flash(FlashIt.PatchKpmBoot(boot = kpmBootUri, undo = kpmUndo)))
-        } else if (!isBlockModulesValid(effectiveBlockModules)) {
-            showMessage(blockModulesInvalidMessage)
-        } else installMethod?.let { method ->
-            if (kpmEnabled && method is InstallMethod.DirectInstallToInactiveSlot) {
-                showMessage(resources.getString(R.string.install_kpm_inactive_unsupported))
-                return@let
-            }
-            when (method) {
-                is InstallMethod.HorizonKernel -> {
-                    method.uri?.let { uri ->
-                        navigator.push(
-                            Route.KernelFlash(
-                                kernelUri = uri,
-                                selectedSlot = method.slot,
-                                kpmPatchEnabled = kpmPatchOption == KpmPatchOption.PATCH_KPM,
-                                kpmUndoPatch = kpmPatchOption == KpmPatchOption.UNDO_PATCH_KPM
-                            )
-                        )
-                    }
-                }
-                else -> {
-                    val isOta = method is InstallMethod.DirectInstallToInactiveSlot
-                    navigator.push(
-                        Route.Flash(
-                            when (method) {
-                                is InstallMethod.DownloadFile -> FlashIt.DownloadBoot(
-                                    url = method.url ?: return@let,
-                                    partition = method.partition ?: return@let,
-                                    kpmEnabled = kpmEnabled,
-                                    kpmUndo = kpmUndo,
-                                    kpmBoot = kpmBootUri,
-                                    lkm = lkmSelection,
-                                    allowShell = allowShell,
-                                    enableAdb = enableAdb,
-                                    backup = forceBackup,
-                                    blockModules = effectiveBlockModules,
-                                    spoofRelease = effectiveSpoofRelease.trim(),
-                                    spoofVersion = effectiveSpoofVersion.trim(),
+
+            isStandaloneKpm ->
+                navigator.push(Route.Flash(FlashIt.PatchKpmBoot(boot = kpmBootUri, undo = kpmUndo)))
+
+            !isBlockModulesValid(effectiveBlockModules) ->
+                showMessage(blockModulesInvalidMessage)
+
+            method != null -> {
+                if (bootKpmEnabled && method is InstallMethod.DirectInstallToInactiveSlot) {
+                    showMessage(resources.getString(R.string.install_kpm_inactive_unsupported))
+                } else {
+                    val moduleStep =
+                        if (wantKpmModule) FlashIt.InstallKpmModule(kpmKernelModuleUri) else null
+                    when (method) {
+                        is InstallMethod.HorizonKernel -> {
+                            method.uri?.let { uri ->
+                                navigator.push(
+                                    Route.KernelFlash(
+                                        kernelUri = uri,
+                                        selectedSlot = method.slot,
+                                        kpmPatchEnabled = bootKpmEnabled &&
+                                            kpmPatchOption == KpmPatchOption.PATCH_KPM,
+                                        kpmUndoPatch = bootKpmUndo &&
+                                            kpmPatchOption == KpmPatchOption.UNDO_PATCH_KPM,
+                                        kpmModuleEnabled = wantKpmModule,
+                                        kpmModuleUri = kpmKernelModuleUri,
+                                    )
                                 )
+                            }
+                        }
+                        else -> {
+                            val isOta = method is InstallMethod.DirectInstallToInactiveSlot
+                            val step: FlashIt? = when (method) {
+                                is InstallMethod.DownloadFile -> {
+                                    val url = method.url
+                                    val partition = method.partition
+                                    if (url == null || partition == null) {
+                                        null
+                                    } else {
+                                        FlashIt.DownloadBoot(
+                                            url = url,
+                                            partition = partition,
+                                            kpmEnabled = bootKpmEnabled,
+                                            kpmUndo = bootKpmUndo,
+                                            kpmBoot = kpmBootUri,
+                                            lkm = lkmSelection,
+                                            allowShell = allowShell,
+                                            enableAdb = enableAdb,
+                                            backup = forceBackup,
+                                            blockModules = effectiveBlockModules,
+                                            spoofRelease = effectiveSpoofRelease.trim(),
+                                            spoofVersion = effectiveSpoofVersion.trim(),
+                                        )
+                                    }
+                                }
                                 else -> FlashIt.FlashBoot(
                                     boot = if (method is InstallMethod.SelectFile) method.uri else null,
-                                    kpmEnabled = kpmEnabled,
-                                    kpmUndo = kpmUndo,
+                                    kpmEnabled = bootKpmEnabled,
+                                    kpmUndo = bootKpmUndo,
                                     kpmBoot = kpmBootUri,
                                     lkm = lkmSelection,
                                     ota = isOta,
@@ -318,8 +339,19 @@ fun InstallScreen(
                                     spoofVersion = effectiveSpoofVersion.trim(),
                                 )
                             }
-                        )
-                    )
+                            if (step != null) {
+                                navigator.push(
+                                    Route.Flash(
+                                        if (moduleStep != null) {
+                                            FlashIt.Sequence(listOf(step, moduleStep))
+                                        } else {
+                                            step
+                                        }
+                                    )
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -494,7 +526,6 @@ fun InstallScreen(
     val actions = InstallScreenActions(
         onBack = dropUnlessResumed { navigator.pop() },
         onSelectMethod = { method ->
-            kpmKernelModuleEnabled = false
             if (method is InstallMethod.HorizonKernel && method.uri != null) {
                 anyKernel3State.onHorizonKernelSelected(method)
             } else {
@@ -502,11 +533,9 @@ fun InstallScreen(
             }
         },
         onDownloadFile = {
-            kpmKernelModuleEnabled = false
             downloadDialogShown = true
         },
         onSelectBootImage = { method ->
-            kpmKernelModuleEnabled = false
             // 在打开文件选择器之前，先设置 installMethod
             installMethod = method
             selectImageLauncher.launch(Intent(Intent.ACTION_GET_CONTENT).apply {
@@ -560,9 +589,8 @@ fun InstallScreen(
         onToggleKpmKernelModule = { enabled ->
             kpmKernelModuleEnabled = enabled
             if (enabled) {
-                // A kernel module is loaded into the currently running kernel;
-                // combining it with a boot-image install would be misleading.
-                installMethod = null
+                // The manual boot picker is a boot-image KPM operation; the
+                // module host takes precedence while it is enabled.
                 kpmBootExpanded = false
             }
         },

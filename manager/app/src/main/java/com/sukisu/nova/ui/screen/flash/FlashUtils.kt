@@ -126,6 +126,10 @@ sealed class FlashIt : Parcelable {
         val fromExternalIntent: Boolean = false,
     ) : FlashIt()
 
+    /** Runs [steps] in order and stops at the first failure. */
+    @Parcelize
+    data class Sequence(val steps: List<FlashIt>) : FlashIt()
+
     @Parcelize
     data object FlashRestore : FlashIt()
 
@@ -208,6 +212,17 @@ fun flashIt(
         is FlashIt.PatchKpmBoot -> patchKpmBoot(flashIt.boot, onStdout, onStderr, undo = flashIt.undo)
         is FlashIt.InstallKpmModule ->
             installKpmKernelModule(flashIt.module, flashIt.persist, onStdout, onStderr)
+        is FlashIt.Sequence -> {
+            var needsReboot = false
+            for (step in flashIt.steps) {
+                val result = flashIt(step, onStdout, onStderr)
+                needsReboot = needsReboot || result.showReboot
+                if (result.code != 0) {
+                    return FlashResult(result.code, result.err, needsReboot, result.outputFile)
+                }
+            }
+            FlashResult(0, "", needsReboot)
+        }
         FlashIt.RemoveKpmModule -> removeKpmKernelModule(onStdout, onStderr)
         FlashIt.FlashRestore -> restoreBoot(onStdout, onStderr)
         FlashIt.FlashUninstall -> uninstallPermanently(onStdout, onStderr)

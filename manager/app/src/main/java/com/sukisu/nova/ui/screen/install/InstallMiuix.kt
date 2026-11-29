@@ -276,134 +276,6 @@ internal fun InstallScreenMiuix(
                         }
                     }
 
-                    if (uiState.canPatchKpm) {
-                        AppCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 12.dp),
-                        ) {
-                            AnimatedVisibility(
-                                visible = !uiState.rootAvailable || !uiState.kpmKernelModuleEnabled,
-                                enter = expandVertically() + fadeIn(),
-                                exit = shrinkVertically() + fadeOut(),
-                            ) {
-                                OverlayDropdownPreference(
-                                    title = stringResource(R.string.install_kpm_operation),
-                                    summary = stringResource(R.string.install_kpm_summary),
-                                    items = listOf(stringResource(R.string.kpm_follow_kernel_file), stringResource(R.string.enable_kpm_patch), stringResource(R.string.enable_kpm_undo_patch)),
-                                    selectedIndex = KpmPatchOption.entries.indexOf(uiState.kpmPatchOption),
-                                    onSelectedIndexChange = { actions.onKpmOptionChange(KpmPatchOption.entries[it]) },
-                                )
-                            }
-                            AnimatedVisibility(
-                                visible = uiState.rootAvailable && uiState.kpmKernelModuleAvailable,
-                                enter = expandVertically() + fadeIn(),
-                                exit = shrinkVertically() + fadeOut(),
-                            ) {
-                                CheckboxPreference(
-                                    title = stringResource(R.string.install_kpm_kernel_module),
-                                    summary = stringResource(
-                                        if (uiState.kpmBundledModuleAvailable) {
-                                            R.string.install_kpm_kernel_module_summary
-                                        } else {
-                                            R.string.install_kpm_kernel_module_summary_custom
-                                        }
-                                    ),
-                                    checked = uiState.kpmKernelModuleEnabled,
-                                    onCheckedChange = actions.onToggleKpmKernelModule,
-                                )
-                            }
-                            AnimatedVisibility(
-                                visible = uiState.rootAvailable && uiState.kpmKernelModuleAvailable &&
-                                    uiState.kpmKernelModuleEnabled,
-                                enter = expandVertically() + fadeIn(),
-                                exit = shrinkVertically() + fadeOut(),
-                            ) {
-                                Column {
-                                    val custom = uiState.kpmKernelModuleUri
-                                    val summary = when {
-                                        custom != null -> custom.lastPathSegment.orEmpty()
-                                        uiState.kpmBundledModuleAvailable ->
-                                            stringResource(R.string.install_kpm_module_bundled, "kpm-${uiState.currentKmi}.ko")
-                                        else -> stringResource(R.string.install_kpm_module_bundled_missing)
-                                    }
-                                    BasicComponent(
-                                        title = stringResource(R.string.install_kpm_module_custom),
-                                        summary = summary,
-                                        onClick = actions.onSelectKpmKernelModule,
-                                        endActions = {
-                                            if (custom != null) {
-                                                IconButton(onClick = actions.onClearKpmKernelModule) {
-                                                    Icon(MiuixIcons.Close, stringResource(R.string.install_kpm_module_clear))
-                                                }
-                                            }
-                                        },
-                                    )
-                                    if (custom != null) {
-                                        val vermagic = uiState.kpmModuleVermagic
-                                        Text(
-                                            text = when {
-                                                vermagic == null ->
-                                                    stringResource(R.string.install_kpm_module_vermagic_unknown)
-                                                uiState.kpmModuleVermagicMatches == true ->
-                                                    stringResource(R.string.install_kpm_module_vermagic, vermagic)
-                                                else -> stringResource(
-                                                    R.string.install_kpm_module_vermagic_mismatch,
-                                                    vermagic,
-                                                    uiState.kpmKernelRelease,
-                                                )
-                                            },
-                                            style = MiuixTheme.textStyles.footnote2,
-                                            color = colorScheme.onSurfaceVariantSummary,
-                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                                        )
-                                    }
-                                }
-                            }
-                            if (uiState.rootAvailable && uiState.kpmKernelModuleAvailable) {
-                                KpmModuleActionsMiuix(
-                                    onTestLoad = actions.onTestKpmKernelModule,
-                                    onRemoveLoad = actions.onRemoveKpmKernelModule,
-                                )
-                            }
-                            AnimatedVisibility(visible = uiState.rootAvailable && uiState.canSelectKpmBoot) {
-                                Column {
-                                    BasicComponent(
-                                        title = stringResource(R.string.install_kpm_manual),
-                                        summary = uiState.kpmBootUri?.lastPathSegment
-                                            ?: stringResource(
-                                                if (uiState.installMethod == null) R.string.install_kpm_auto_current_boot
-                                                else R.string.install_kpm_auto
-                                            ),
-                                        onClick = actions.onToggleKpmBoot,
-                                        endActions = {
-                                            Icon(
-                                                if (uiState.kpmBootExpanded) MiuixIcons.ExpandLess else MiuixIcons.ExpandMore,
-                                                contentDescription = stringResource(R.string.expand),
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                        },
-                                    )
-                                    AnimatedVisibility(visible = uiState.kpmBootExpanded) {
-                                        Column {
-                                            BasicComponent(
-                                                title = stringResource(R.string.select_file),
-                                                summary = uiState.kpmBootUri?.lastPathSegment,
-                                                onClick = actions.onPatchKpmFile,
-                                            )
-                                            if (uiState.kpmBootUri != null) {
-                                                BasicComponent(
-                                                    title = stringResource(R.string.install_kpm_clear),
-                                                    onClick = actions.onClearKpmBoot,
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
                     AppCard(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -427,6 +299,127 @@ internal fun InstallScreenMiuix(
                             exit = shrinkVertically() + fadeOut()
                         ) {
                             Column {
+                                if (uiState.canPatchKpm) {
+                                    AnimatedVisibility(
+                                        visible = !uiState.rootAvailable || !uiState.kpmKernelModuleEnabled,
+                                        enter = expandVertically() + fadeIn(),
+                                        exit = shrinkVertically() + fadeOut(),
+                                    ) {
+                                        OverlayDropdownPreference(
+                                            title = stringResource(R.string.install_kpm_operation),
+                                            summary = stringResource(R.string.install_kpm_summary),
+                                            items = listOf(stringResource(R.string.kpm_follow_kernel_file), stringResource(R.string.enable_kpm_patch), stringResource(R.string.enable_kpm_undo_patch)),
+                                            selectedIndex = KpmPatchOption.entries.indexOf(uiState.kpmPatchOption),
+                                            onSelectedIndexChange = { actions.onKpmOptionChange(KpmPatchOption.entries[it]) },
+                                        )
+                                    }
+                                    AnimatedVisibility(
+                                        visible = uiState.rootAvailable && uiState.kpmKernelModuleAvailable,
+                                        enter = expandVertically() + fadeIn(),
+                                        exit = shrinkVertically() + fadeOut(),
+                                    ) {
+                                        CheckboxPreference(
+                                            title = stringResource(R.string.install_kpm_kernel_module),
+                                            summary = stringResource(
+                                                if (uiState.kpmBundledModuleAvailable) {
+                                                    R.string.install_kpm_kernel_module_summary
+                                                } else {
+                                                    R.string.install_kpm_kernel_module_summary_custom
+                                                }
+                                            ),
+                                            checked = uiState.kpmKernelModuleEnabled,
+                                            onCheckedChange = actions.onToggleKpmKernelModule,
+                                        )
+                                    }
+                                    AnimatedVisibility(
+                                        visible = uiState.rootAvailable && uiState.kpmKernelModuleAvailable &&
+                                            uiState.kpmKernelModuleEnabled,
+                                        enter = expandVertically() + fadeIn(),
+                                        exit = shrinkVertically() + fadeOut(),
+                                    ) {
+                                        Column {
+                                            val custom = uiState.kpmKernelModuleUri
+                                            val summary = when {
+                                                custom != null -> custom.lastPathSegment.orEmpty()
+                                                uiState.kpmBundledModuleAvailable ->
+                                                    stringResource(R.string.install_kpm_module_bundled, "kpm-${uiState.currentKmi}.ko")
+                                                else -> stringResource(R.string.install_kpm_module_bundled_missing)
+                                            }
+                                            BasicComponent(
+                                                title = stringResource(R.string.install_kpm_module_custom),
+                                                summary = summary,
+                                                onClick = actions.onSelectKpmKernelModule,
+                                                endActions = {
+                                                    if (custom != null) {
+                                                        IconButton(onClick = actions.onClearKpmKernelModule) {
+                                                            Icon(MiuixIcons.Close, stringResource(R.string.install_kpm_module_clear))
+                                                        }
+                                                    }
+                                                },
+                                            )
+                                            if (custom != null) {
+                                                val vermagic = uiState.kpmModuleVermagic
+                                                Text(
+                                                    text = when {
+                                                        vermagic == null ->
+                                                            stringResource(R.string.install_kpm_module_vermagic_unknown)
+                                                        uiState.kpmModuleVermagicMatches == true ->
+                                                            stringResource(R.string.install_kpm_module_vermagic, vermagic)
+                                                        else -> stringResource(
+                                                            R.string.install_kpm_module_vermagic_mismatch,
+                                                            vermagic,
+                                                            uiState.kpmKernelRelease,
+                                                        )
+                                                    },
+                                                    style = MiuixTheme.textStyles.footnote2,
+                                                    color = colorScheme.onSurfaceVariantSummary,
+                                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (uiState.rootAvailable && uiState.kpmKernelModuleAvailable) {
+                                        KpmModuleActionsMiuix(
+                                            onTestLoad = actions.onTestKpmKernelModule,
+                                            onRemoveLoad = actions.onRemoveKpmKernelModule,
+                                        )
+                                    }
+                                    AnimatedVisibility(visible = uiState.rootAvailable && uiState.canSelectKpmBoot) {
+                                        Column {
+                                            BasicComponent(
+                                                title = stringResource(R.string.install_kpm_manual),
+                                                summary = uiState.kpmBootUri?.lastPathSegment
+                                                    ?: stringResource(
+                                                        if (uiState.installMethod == null) R.string.install_kpm_auto_current_boot
+                                                        else R.string.install_kpm_auto
+                                                    ),
+                                                onClick = actions.onToggleKpmBoot,
+                                                endActions = {
+                                                    Icon(
+                                                        if (uiState.kpmBootExpanded) MiuixIcons.ExpandLess else MiuixIcons.ExpandMore,
+                                                        contentDescription = stringResource(R.string.expand),
+                                                        modifier = Modifier.size(16.dp),
+                                                    )
+                                                },
+                                            )
+                                            AnimatedVisibility(visible = uiState.kpmBootExpanded) {
+                                                Column {
+                                                    BasicComponent(
+                                                        title = stringResource(R.string.select_file),
+                                                        summary = uiState.kpmBootUri?.lastPathSegment,
+                                                        onClick = actions.onPatchKpmFile,
+                                                    )
+                                                    if (uiState.kpmBootUri != null) {
+                                                        BasicComponent(
+                                                            title = stringResource(R.string.install_kpm_clear),
+                                                            onClick = actions.onClearKpmBoot,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                                 CheckboxPreference(
                                     title = stringResource(id = R.string.allow_shell),
                                     checked = uiState.allowShell,

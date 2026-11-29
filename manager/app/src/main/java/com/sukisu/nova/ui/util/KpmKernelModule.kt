@@ -34,6 +34,8 @@ fun installKpmKernelModule(
     persist: Boolean,
     onStdout: (String) -> Unit,
     onStderr: (String) -> Unit,
+    /** false stages the module for the next boot instead of insmod-ing it now. */
+    loadNow: Boolean = true,
 ): FlashResult {
     if (!rootAvailable()) {
         onStderr("Root is required to load a kernel module")
@@ -109,6 +111,9 @@ fun installKpmKernelModule(
         }
 
         val fileName = when {
+            // Staged for a kernel that is not running yet (AnyKernel3): its KMI
+            // may differ, so use the generic name ksud probes at boot.
+            persist && !loadNow -> KPM_CUSTOM_MODULE
             persist && kmi != null -> "kpm-$kmi.ko"
             persist -> KPM_CUSTOM_MODULE
             kmi != null -> "kpm-test-$kmi.ko"
@@ -163,7 +168,7 @@ fun installKpmKernelModule(
 
         if (loaded) {
             onStdout("- kpm is already loaded; skipped ksud insmod")
-        } else {
+        } else if (loadNow) {
             onStdout("- Loading kpm.ko with ksud insmod")
             val loadedNow = run("$ksud insmod ${remotePath.shellQuote()}")
             if (loadedNow.code != 0) {
@@ -172,6 +177,8 @@ fun installKpmKernelModule(
             if (!isLoaded()) {
                 error("ksud insmod returned success but kpm is not present in /sys/module/kpm")
             }
+        } else {
+            onStdout("- Staged; ksud loads it on the next boot")
         }
 
         if (persist) {
@@ -186,8 +193,11 @@ fun installKpmKernelModule(
             remotePath = null
         }
         onStdout(
-            if (persist) "- KPM kernel module installed and loaded"
-            else "- KPM kernel module test-loaded; it will disappear after reboot"
+            when {
+                !persist -> "- KPM kernel module test-loaded; it will disappear after reboot"
+                !loadNow -> "- KPM kernel module staged; it will be loaded on the next boot"
+                else -> "- KPM kernel module installed and loaded"
+            }
         )
         keep = true
         return FlashResult(0, "", false)

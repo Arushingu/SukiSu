@@ -39,6 +39,8 @@ fun KernelFlashScreen(
     selectedSlot: String? = null,
     kpmPatchEnabled: Boolean = false,
     kpmUndoPatch: Boolean = false,
+    kpmModuleEnabled: Boolean = false,
+    kpmModuleUri: Uri? = null,
     onBackEnabledChange: (Boolean) -> Unit = {},
 ) {
     val navigator = LocalNavigator.current
@@ -47,12 +49,14 @@ fun KernelFlashScreen(
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
 
-    val horizonKernelState = remember(kernelUri, selectedSlot, kpmPatchEnabled, kpmUndoPatch) {
+    val horizonKernelState = remember(kernelUri, selectedSlot, kpmPatchEnabled, kpmUndoPatch, kpmModuleEnabled, kpmModuleUri) {
         if (KernelFlashStateHolder.currentState != null &&
             KernelFlashStateHolder.currentUri == kernelUri &&
             KernelFlashStateHolder.currentSlot == selectedSlot &&
             KernelFlashStateHolder.currentKpmPatchEnabled == kpmPatchEnabled &&
-            KernelFlashStateHolder.currentKpmUndoPatch == kpmUndoPatch) {
+            KernelFlashStateHolder.currentKpmUndoPatch == kpmUndoPatch &&
+            KernelFlashStateHolder.currentKpmModuleEnabled == kpmModuleEnabled &&
+            KernelFlashStateHolder.currentKpmModuleUri == kpmModuleUri) {
             KernelFlashStateHolder.currentState!!
         } else {
             HorizonKernelState().also {
@@ -61,6 +65,8 @@ fun KernelFlashScreen(
                 KernelFlashStateHolder.currentSlot = selectedSlot
                 KernelFlashStateHolder.currentKpmPatchEnabled = kpmPatchEnabled
                 KernelFlashStateHolder.currentKpmUndoPatch = kpmUndoPatch
+                KernelFlashStateHolder.currentKpmModuleEnabled = kpmModuleEnabled
+                KernelFlashStateHolder.currentKpmModuleUri = kpmModuleUri
             }
         }
     }
@@ -107,7 +113,9 @@ fun KernelFlashScreen(
                     uri = kernelUri,
                     slot = selectedSlot,
                     kpmPatchEnabled = kpmPatchEnabled,
-                    kpmUndoPatch = kpmUndoPatch
+                    kpmUndoPatch = kpmUndoPatch,
+                    kpmModuleEnabled = kpmModuleEnabled,
+                    kpmModuleUri = kpmModuleUri,
                 ).start()
             } catch (e: Exception) {
                 horizonKernelState.setError(e.message ?: resources.getString(R.string.horizon_unknown_error))

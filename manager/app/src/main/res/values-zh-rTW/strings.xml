@@ -353,6 +353,7 @@
     <string name="kpm_patch_mode">KPM 補丁模式</string>
     <string name="kpm_undo_patch_mode">KPM 撤銷補丁模式</string>
     <string name="kpm_preparing_tools">準備KPM工具</string>
+    <string name="kpm_module_installing">正在安裝 KPM 核心模組</string>
     <string name="kpm_applying_patch">應用KPM補丁</string>
     <string name="kpm_undoing_patch">撤銷KPM補丁</string>
     <string name="kpm_found_image_file">找到鏡像文件: %s</string>
