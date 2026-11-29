@@ -3,7 +3,7 @@ package com.sukisu.nova.ui.screen.install
 import androidx.compose.runtime.Immutable
 import com.sukisu.nova.ui.kernelFlash.KpmPatchOption
 import com.sukisu.nova.ui.util.LkmSelection
-import com.sukisu.nova.ui.util.kpmVermagicMatchesKernel
+import com.sukisu.nova.ui.util.vermagicMatchesKernel
 
 @Immutable
 internal data class InstallUiState(
@@ -52,7 +52,7 @@ internal data class InstallUiState(
         get() = rootAvailable && kpmEnabled && !kpmKernelModuleEnabled &&
             installMethod !is InstallMethod.HorizonKernel
     val kpmModuleVermagicMatches: Boolean?
-        get() = kpmModuleVermagic?.let { kpmVermagicMatchesKernel(it, kpmKernelRelease) }
+        get() = kpmModuleVermagic?.let { vermagicMatchesKernel(it, kpmKernelRelease) }
 }
 
 @Immutable

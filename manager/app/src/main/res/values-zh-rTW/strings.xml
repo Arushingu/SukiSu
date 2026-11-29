@@ -1011,8 +1011,8 @@
     <string name="install_kpm_module_bundled">內建：%1$s</string>
     <string name="install_kpm_module_bundled_missing">無內建 kpm.ko，請選擇相符的 .ko 檔案</string>
     <string name="install_kpm_module_vermagic">該 .ko 適用的核心：%1$s</string>
-    <string name="install_kpm_module_vermagic_mismatch">該 .ko 適用於核心 %1$s，目前執行核心為 %2$s。仍可繼續安裝。</string>
-    <string name="install_kpm_module_vermagic_unknown">無法從該 .ko 的 .modinfo 讀取核心版本</string>
+    <string name="install_kpm_module_vermagic_mismatch">該 .ko 適用於核心 %1$s，目前核心 %2$s。</string>
+    <string name="install_kpm_module_vermagic_unknown">無法從 .modinfo 讀取核心版本</string>
     <string name="install_kpm_module_custom">選擇 kpm.ko</string>
     <string name="install_kpm_module_clear">清除自訂 .ko</string>
     <string name="install_kpm_module_unavailable">無內建 kpm.ko，請先選擇 .ko 檔案。</string>

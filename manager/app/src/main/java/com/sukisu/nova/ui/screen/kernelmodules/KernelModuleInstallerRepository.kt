@@ -1,7 +1,5 @@
 package com.sukisu.nova.ui.screen.kernelmodules
 
-import android.content.Context
-import android.net.Uri
 import com.sukisu.nova.ui.util.getKsuDaemonPath
 import com.sukisu.nova.ui.util.getRootShell
 import com.sukisu.nova.ui.util.probeKoModule
@@ -14,7 +12,7 @@ import java.io.File
 
 @androidx.compose.runtime.Immutable
 internal data class KmodInstallRequest(
-    val uri: Uri,
+    val file: File,
     val entry: KmodEntry,
     val loadNow: Boolean,
 )
@@ -31,7 +29,7 @@ internal data class KmodOperationResult(
  * ordering, loading, unloading and boot-time loading; this class only stages a
  * picked file and translates the JSON ksud prints.
  */
-internal class KernelModuleInstallerRepository(private val context: Context) {
+internal class KernelModuleInstallerRepository {
     private val mutex = Mutex()
     private var cachedKsudPath: String? = null
 
@@ -54,17 +52,9 @@ internal class KernelModuleInstallerRepository(private val context: Context) {
             if (!isSafeKmodName(name)) {
                 return@withContext KmodOperationResult(false, "Invalid module name: $name")
             }
-            val cache = File(
-                context.cacheDir,
-                "kmod-install-$name-${System.currentTimeMillis()}.ko",
-            )
             val staging = "$KMOD_DIR/.incoming-$name-${System.currentTimeMillis()}.ko"
             try {
-                context.contentResolver.openInputStream(request.uri)?.use { input ->
-                    cache.outputStream().use { output -> input.copyTo(output) }
-                } ?: return@withContext KmodOperationResult(false, "Cannot open the selected .ko")
-
-                val probe = probeKoModule(cache)
+                val probe = probeKoModule(request.file)
                 if (!probe.isValid) {
                     return@withContext KmodOperationResult(
                         false,
@@ -76,7 +66,10 @@ internal class KernelModuleInstallerRepository(private val context: Context) {
                     buildString {
                         appendLine("set -e")
                         appendLine("mkdir -p ${KMOD_DIR.shellQuote()}")
-                        appendLine("cat ${cache.absolutePath.shellQuote()} > ${staging.shellQuote()}")
+                        appendLine(
+                            "cat ${request.file.absolutePath.shellQuote()} > " +
+                                staging.shellQuote(),
+                        )
                         appendLine("chmod 600 ${staging.shellQuote()}")
                     },
                 )
@@ -108,7 +101,6 @@ internal class KernelModuleInstallerRepository(private val context: Context) {
             } catch (e: Exception) {
                 KmodOperationResult(false, e.message ?: "Failed to install the kernel module")
             } finally {
-                cache.delete()
                 runCatching { runShell("rm -f ${staging.shellQuote()}") }
             }
         }

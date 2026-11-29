@@ -556,8 +556,8 @@
     <string name="install_kpm_module_bundled">内置：%1$s</string>
     <string name="install_kpm_module_bundled_missing">无内置 kpm.ko，请选择匹配的 .ko 文件</string>
     <string name="install_kpm_module_vermagic">该 .ko 适用的内核：%1$s</string>
-    <string name="install_kpm_module_vermagic_mismatch">该 .ko 适用于内核 %1$s，当前运行内核为 %2$s。仍可继续安装。</string>
-    <string name="install_kpm_module_vermagic_unknown">无法从该 .ko 的 .modinfo 读取内核版本</string>
+    <string name="install_kpm_module_vermagic_mismatch">该 .ko 适用于内核 %1$s，当前内核 %2$s。</string>
+    <string name="install_kpm_module_vermagic_unknown">无法从 .modinfo 读取内核版本</string>
     <string name="install_kpm_module_custom">选择 kpm.ko</string>
     <string name="install_kpm_module_clear">清除自定义 .ko</string>
     <string name="install_kpm_module_unavailable">无内置 kpm.ko，请先选择 .ko 文件。</string>
@@ -1725,6 +1725,7 @@
     <string name="kmod_title">内核模块</string>
     <string name="kmod_overview_count">已安装 %1$d · 已加载 %2$d</string>
     <string name="kmod_overview_kernel">内核 %1$s</string>
+    <string name="kmod_overview_kmi">KMI：%1$s</string>
     <string name="kmod_overview_ksud">ksud：%1$s</string>
     <string name="kmod_overview_ksud_missing">未找到 ksud，仅可使用系统 insmod 或自定义命令。</string>
     <string name="kmod_overview_storage">存储目录：%1$s</string>
@@ -1786,8 +1787,11 @@
     <string name="kmod_unmanaged_used_by">被直接引用：%1$s</string>
     <string name="kmod_editor_title_install">安装内核模块</string>
     <string name="kmod_editor_title_edit">编辑内核模块</string>
-    <string name="kmod_editor_pick_file">选择 .ko 文件</string>
+    <string name="kmod_editor_pick_file">选择 .ko 文件或模块压缩包</string>
     <string name="kmod_editor_no_file">未选择文件</string>
+    <string name="kmod_archive_choices_title">选择要导入的模块</string>
+    <string name="kmod_archive_none_matching">没有与当前内核匹配的 .ko，请手动选择。</string>
+    <string name="kmod_archive_empty">压缩包里没有找到 .ko 文件。</string>
     <string name="kmod_editor_file_label">模块文件</string>
     <string name="kmod_editor_name">模块名</string>
     <string name="kmod_editor_name_invalid">模块名只能包含字母、数字和下划线。</string>
@@ -1797,6 +1801,8 @@
     <string name="kmod_editor_command_required">请输入自定义加载命令。</string>
     <string name="kmod_editor_params">加载参数</string>
     <string name="kmod_editor_params_hint">key=value key2=value2</string>
+    <string name="kmod_editor_params_declared">模块参数：%1$s</string>
+    <string name="kmod_editor_params_archive">已从压缩包导入加载参数。</string>
     <string name="kmod_editor_boot_stage">开机自启动</string>
     <string name="kmod_editor_load_now">安装后立即加载</string>
     <string name="kmod_editor_reload_after_save">保存后重新加载</string>
@@ -1807,7 +1813,6 @@
     <string name="kmod_editor_installing">正在安装…</string>
     <string name="kmod_editor_saving">正在保存…</string>
     <string name="kmod_editor_confirm_save">保存</string>
-    <string name="kmod_editor_vermagic">vermagic：%1$s</string>
     <string name="kmod_editor_depends">声明依赖：%1$s</string>
     <string name="kmod_editor_replace_warning">已存在同名模块 %1$s，安装将替换它。</string>
     <string name="kmod_editor_warn_unreadable">无法读取所选文件。</string>
@@ -1817,7 +1822,8 @@
     <string name="kmod_editor_warn_not_elf64">所选模块不是 64 位小端 ELF。</string>
     <string name="kmod_editor_warn_not_relocatable">所选 ELF 不是可加载的内核模块（ET_REL）。</string>
     <string name="kmod_editor_warn_arch">所选模块不是 arm64 或 x86-64 架构。</string>
-    <string name="kmod_editor_warn_vermagic">模块 vermagic %1$s 与当前内核（%2$s）不匹配。</string>
+    <string name="kmod_editor_warn_kmi">模块 KMI %1$s，当前内核 %2$s。</string>
+    <string name="kmod_editor_warn_kmi_line">模块内核 %1$s，当前内核 %2$s。</string>
     <string name="kmod_toast_installed">已安装 %1$s</string>
     <string name="kmod_toast_updated">已保存 %1$s</string>
     <string name="kmod_toast_loaded">已加载 %1$s</string>

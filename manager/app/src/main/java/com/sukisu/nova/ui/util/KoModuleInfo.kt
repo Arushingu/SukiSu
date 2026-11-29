@@ -2,6 +2,7 @@ package com.sukisu.nova.ui.util
 
 import android.content.Context
 import android.net.Uri
+import com.sukisu.nova.parseKernelVersion
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
@@ -25,6 +26,7 @@ data class KoModInfo(
     val vermagic: String?,
     val depends: List<String>,
     val softdep: List<String>,
+    val params: List<KoParamInfo> = emptyList(),
 )
 
 /** Why a selected file cannot be used as a kernel module. */
@@ -68,8 +70,7 @@ fun readKoModInfo(file: File): KoModInfo? = probeKoModule(file).info
 
 /**
  * Kernel release recorded in a kernel module's `.modinfo` section
- * (`vermagic=<release> ...`). The value is the `uname -r` string the module
- * was built against, which is what the loader compares before insmod.
+ * (`vermagic=<release> ...`), i.e. the `uname -r` it was built against.
  */
 fun readKoVermagic(context: Context, uri: Uri): String? = readKoModInfo(context, uri)?.vermagic
 
@@ -106,8 +107,8 @@ fun probeKoModule(file: File): KoProbeResult = try {
     KoProbeResult(failure = KoProbeFailure.UNREADABLE)
 }
 
-/** Reads at most [MAX_KO_BYTES]; null when the stream is larger. */
-private fun readCapped(input: InputStream): ByteArray? {
+/** Reads at most [limit]; null when the stream is larger. */
+internal fun readCapped(input: InputStream, limit: Int = MAX_KO_BYTES): ByteArray? {
     val output = ByteArrayOutputStream()
     val chunk = ByteArray(64 * 1024)
     var total = 0
@@ -115,26 +116,69 @@ private fun readCapped(input: InputStream): ByteArray? {
         val read = input.read(chunk)
         if (read < 0) break
         total += read
-        if (total > MAX_KO_BYTES) return null
+        if (total > limit) return null
         output.write(chunk, 0, read)
     }
     return output.toByteArray()
 }
 
 /**
- * Kernel modules record the `uname -r` they were built against, and comparing
- * it with the running release is the quickest sanity check before installing.
- * ksud retries with the kernel's vermagic when they differ, so this is
- * informational. `uname -r` may carry a suffix the module lacks, so a prefix
- * match is accepted.
+ * The release part of a vermagic starts with the build's `uname -r`. A prefix
+ * match is accepted because a running release can carry extra suffixes.
  */
-fun kpmVermagicMatchesKernel(vermagic: String, kernelRelease: String): Boolean {
+fun vermagicMatchesKernel(vermagic: String, kernelRelease: String): Boolean {
     val release = vermagic.substringBefore(' ').trim()
     if (release.isEmpty() || kernelRelease.isBlank()) return false
     return release == kernelRelease || kernelRelease.startsWith(release)
 }
 
-private fun probeKoBytes(bytes: ByteArray): KoProbeResult {
+/** `5.10.198-android13-8-...` -> `android13-5.10`; null without an android tag. */
+private val KmiInVermagic = Regex("""(\d+\.\d+)(?:\S+)?(android\d+)""")
+
+/**
+ * KMI encoded in a kernel release or vermagic, or null when the string has no
+ * `androidN` tag. Non-GKI kernels (below 5.10) never carry one.
+ */
+fun vermagicKmi(vermagic: String): String? {
+    val release = vermagic.substringBefore(' ').trim()
+    if (release.isEmpty()) return null
+    val match = KmiInVermagic.find(release) ?: return null
+    return "${match.groupValues[2]}-${match.groupValues[1]}"
+}
+
+/** Major.minor of the release in a vermagic, e.g. `6.1.75-...` -> `6.1`. */
+fun vermagicKernelLine(vermagic: String): String? {
+    val release = vermagic.substringBefore(' ').trim()
+    if (release.isEmpty()) return null
+    val version = parseKernelVersion(release)
+    if (version.major < 0 || version.patchLevel < 0) return null
+    return "${version.major}.${version.patchLevel}"
+}
+
+/**
+ * KMI when the module records one (`android14-6.1`), otherwise just its kernel
+ * line (`6.1`); not every kernel module carries a complete KMI.
+ */
+fun vermagicKmiOrLine(vermagic: String): String? =
+    vermagicKmi(vermagic) ?: vermagicKernelLine(vermagic)
+
+/**
+ * Whether a module fits the running kernel. GKI kernels (5.10+) require the
+ * module's KMI when it records one; modules without the android tag fall back
+ * to matching the kernel line (e.g. a 6.1 module on android14-6.1). Pre-5.10
+ * vendor kernels have no KMI, so the exact build release remains the only
+ * match there.
+ */
+fun koModuleMatchesDevice(vermagic: String, kernelRelease: String): Boolean {
+    if (vermagicMatchesKernel(vermagic, kernelRelease)) return true
+    if (!parseKernelVersion(kernelRelease).isGKI()) return false
+    val deviceKmi = vermagicKmi(kernelRelease) ?: return false
+    val moduleKmi = vermagicKmi(vermagic)
+    if (moduleKmi != null) return moduleKmi == deviceKmi
+    return vermagicKernelLine(vermagic) == deviceKmi.substringAfter('-')
+}
+
+internal fun probeKoBytes(bytes: ByteArray): KoProbeResult {
     if (bytes.size > MAX_KO_BYTES) return KoProbeResult(failure = KoProbeFailure.TOO_LARGE)
     if (bytes.size < 0x40) return KoProbeResult(failure = KoProbeFailure.NOT_ELF)
     if (bytes[0] != 0x7f.toByte() || bytes[1] != 'E'.code.toByte() ||
@@ -209,6 +253,7 @@ private fun probeKoBytes(bytes: ByteArray): KoProbeResult {
     var vermagic: String? = null
     val depends = ArrayList<String>()
     val softdep = ArrayList<String>()
+    val paramEntries = ArrayList<String>()
 
     for (index in 0 until sectionCount) {
         if (sectionName(u32(sectionHeader(index))) != ".modinfo") continue
@@ -235,6 +280,9 @@ private fun probeKoBytes(bytes: ByteArray): KoProbeResult {
 
                 entry.startsWith("softdep=") ->
                     softdep += parseSoftdep(entry.substringAfter('='))
+
+                entry.startsWith("parm=") || entry.startsWith("parmtype=") ->
+                    paramEntries += entry
             }
             start = stop + 1
         }
@@ -247,6 +295,7 @@ private fun probeKoBytes(bytes: ByteArray): KoProbeResult {
             vermagic = vermagic,
             depends = depends.distinct(),
             softdep = softdep.distinct(),
+            params = parseModinfoParams(paramEntries),
         ),
     )
 }

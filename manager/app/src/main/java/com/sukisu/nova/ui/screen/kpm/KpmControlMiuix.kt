@@ -3,6 +3,7 @@ package com.sukisu.nova.ui.screen.kpm
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -127,234 +128,228 @@ internal fun KpmMiuixControlDialog(
         onDismissRequest = { if (!input.isExecuting) actions.onHideInputDialog() },
         insideMargin = DpSize(0.dp, 24.dp),
         content = {
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 620.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (input.description.isNotBlank()) {
-                    Text(
-                        input.description,
-                        style = textStyles.footnote1,
-                        color = colorScheme.onSurfaceVariantSummary,
-                    )
-                }
-                if (commandsAvailable) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TextButton(
-                            text = stringResource(R.string.kpm_control_visual),
-                            onClick = { switchMode(false) },
-                            enabled = !input.isExecuting,
-                            modifier = Modifier.weight(1f),
-                            colors = if (!showRaw) {
-                                ButtonDefaults.textButtonColorsPrimary()
-                            } else {
-                                ButtonDefaults.textButtonColors()
-                            },
-                        )
-                        TextButton(
-                            text = stringResource(R.string.kpm_control_raw),
-                            onClick = { switchMode(true) },
-                            enabled = !input.isExecuting,
-                            modifier = Modifier.weight(1f),
-                            colors = if (showRaw) {
-                                ButtonDefaults.textButtonColorsPrimary()
-                            } else {
-                                ButtonDefaults.textButtonColors()
-                            },
-                        )
-                    }
-                }
-
-                if (showRaw) {
-                    TextField(
-                        value = rawArgs,
-                        onValueChange = {
-                            rawArgs = it
-                            actions.onInputArgsChange(it)
-                        },
-                        label = stringResource(R.string.kpm_args),
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !input.isExecuting,
-                        useLabelAsPlaceholder = rawArgs.isEmpty(),
-                        maxLines = 4,
-                    )
-                    if (!commandsAvailable && input.commandsLoaded) {
+            Column(modifier = Modifier.heightIn(max = 620.dp)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (input.description.isNotBlank()) {
                         Text(
-                            stringResource(R.string.kpm_commands_empty),
+                            input.description,
                             style = textStyles.footnote1,
                             color = colorScheme.onSurfaceVariantSummary,
                         )
                     }
-                } else {
-                    if (input.isLoadingCommands) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            LinearProgressIndicator(Modifier.weight(1f))
-                            Text(
-                                stringResource(R.string.kpm_commands_loading),
-                                style = textStyles.footnote1,
-                                color = colorScheme.onSurfaceVariantSummary,
+                    if (commandsAvailable) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            KpmMiuixChip(
+                                text = stringResource(R.string.kpm_control_visual),
+                                selected = !showRaw,
+                                enabled = !input.isExecuting,
+                                onClick = { switchMode(false) },
+                            )
+                            KpmMiuixChip(
+                                text = stringResource(R.string.kpm_control_raw),
+                                selected = showRaw,
+                                enabled = !input.isExecuting,
+                                onClick = { switchMode(true) },
                             )
                         }
-                    } else if (commandsAvailable) {
-                        Text(
-                            stringResource(R.string.kpm_commands_title),
-                            style = textStyles.footnote1,
-                            color = colorScheme.onSurfaceVariantSummary,
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            commands.forEach { command ->
-                                TextButton(
-                                    text = command.name,
-                                    onClick = { actions.onSelectCommand(command.name) },
-                                    enabled = !input.isExecuting,
-                                    colors = if (command.name == input.selectedCommand) {
-                                        ButtonDefaults.textButtonColorsPrimary()
-                                    } else {
-                                        ButtonDefaults.textButtonColors()
-                                    },
-                                )
-                            }
-                        }
-                        selectedCommand?.let { command ->
-                            AppCard(insideMargin = PaddingValues(14.dp)) {
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(
-                                        command.usage.ifBlank { command.name },
-                                        fontSize = 13.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                        color = colorScheme.onSurface,
-                                    )
-                                    if (command.help.isNotBlank()) {
-                                        Text(
-                                            command.help,
-                                            style = textStyles.footnote1,
-                                            color = colorScheme.onSurfaceVariantSummary,
-                                        )
-                                    }
-                                }
-                            }
-                        }
                     }
-                    if (form == null) {
-                        if (input.commandsLoaded) {
+
+                    if (showRaw) {
+                        TextField(
+                            value = rawArgs,
+                            onValueChange = {
+                                rawArgs = it
+                                actions.onInputArgsChange(it)
+                            },
+                            label = stringResource(R.string.kpm_args),
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !input.isExecuting,
+                            useLabelAsPlaceholder = rawArgs.isEmpty(),
+                            maxLines = 4,
+                        )
+                        if (!commandsAvailable && input.commandsLoaded) {
                             Text(
-                                stringResource(R.string.kpm_control_select_command),
+                                stringResource(R.string.kpm_commands_empty),
                                 style = textStyles.footnote1,
                                 color = colorScheme.onSurfaceVariantSummary,
                             )
                         }
                     } else {
-                        key(input.selectedCommand) {
-                            KpmMiuixVisualArgs(form, enabled = !input.isExecuting && !busy)
-                        }
-                        KpmMiuixArgumentPreview(
-                            args = form.compose(),
-                            onCopy = { args -> copyMiuixKpmText(context, args) },
-                        )
-                    }
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    TextButton(
-                        text = stringResource(R.string.kpm_show_help),
-                        onClick = actions.onLoadHelp,
-                        enabled = !input.isLoadingHelp && !input.isExecuting,
-                    )
-                    if (input.isLoadingHelp) {
-                        LinearProgressIndicator(Modifier.weight(1f))
-                    }
-                }
-                if (input.helpLoaded) {
-                    KpmMiuixCodeCard(
-                        text = input.helpText.ifBlank { stringResource(R.string.kpm_help_empty) },
-                        context = context,
-                    )
-                }
-
-                if (input.isExecuting) {
-                    AppCard(insideMargin = PaddingValues(16.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            CircularProgressIndicator(Modifier.size(24.dp))
+                        if (input.isLoadingCommands) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                LinearProgressIndicator(Modifier.weight(1f))
+                                Text(
+                                    stringResource(R.string.kpm_commands_loading),
+                                    style = textStyles.footnote1,
+                                    color = colorScheme.onSurfaceVariantSummary,
+                                )
+                            }
+                        } else if (commandsAvailable) {
                             Text(
-                                stringResource(R.string.kpm_control_running),
-                                color = colorScheme.onSurface,
+                                stringResource(R.string.kpm_commands_title),
+                                style = textStyles.footnote1,
+                                color = colorScheme.onSurfaceVariantSummary,
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                commands.forEach { command ->
+                                    KpmMiuixChip(
+                                        text = command.name,
+                                        selected = command.name == input.selectedCommand,
+                                        enabled = !input.isExecuting,
+                                        onClick = { actions.onSelectCommand(command.name) },
+                                    )
+                                }
+                            }
+                            selectedCommand?.let { command ->
+                                AppCard(insideMargin = PaddingValues(14.dp)) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(
+                                            command.usage.ifBlank { command.name },
+                                            fontSize = 13.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            color = colorScheme.onSurface,
+                                        )
+                                        if (command.help.isNotBlank()) {
+                                            Text(
+                                                command.help,
+                                                style = textStyles.footnote1,
+                                                color = colorScheme.onSurfaceVariantSummary,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (form == null) {
+                            if (input.commandsLoaded) {
+                                Text(
+                                    stringResource(R.string.kpm_control_select_command),
+                                    style = textStyles.footnote1,
+                                    color = colorScheme.onSurfaceVariantSummary,
+                                )
+                            }
+                        } else {
+                            key(input.selectedCommand) {
+                                KpmMiuixVisualArgs(form, enabled = !input.isExecuting && !busy)
+                            }
+                            KpmMiuixArgumentPreview(
+                                args = form.compose(),
+                                onCopy = { args -> copyMiuixKpmText(context, args) },
                             )
                         }
                     }
-                }
-                input.exitCode?.let { code ->
+
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Icon(
-                            imageVector = if (code == 0) Icons.Rounded.CheckCircle
-                            else Icons.Rounded.Error,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                            tint = if (code == 0) colorScheme.primary else colorScheme.error,
+                        TextButton(
+                            text = stringResource(R.string.kpm_show_help),
+                            onClick = actions.onLoadHelp,
+                            enabled = !input.isLoadingHelp && !input.isExecuting,
+                            minWidth = 0.dp,
+                            minHeight = 0.dp,
+                            cornerRadius = 100.dp,
+                            insideMargin = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                         )
-                        Text(
-                            text = stringResource(
-                                if (code == 0) R.string.kpm_control_success
-                                else R.string.kpm_control_failed,
-                            ),
-                            style = textStyles.body2,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colorScheme.onSurface,
-                            modifier = Modifier.weight(1f),
+                        if (input.isLoadingHelp) {
+                            LinearProgressIndicator(Modifier.weight(1f))
+                        }
+                    }
+                    if (input.helpLoaded) {
+                        KpmMiuixCodeCard(
+                            text = input.helpText.ifBlank { stringResource(R.string.kpm_help_empty) },
+                            context = context,
                         )
+                    }
+
+                    if (input.isExecuting) {
+                        AppCard(insideMargin = PaddingValues(16.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                CircularProgressIndicator(Modifier.size(24.dp))
+                                Text(
+                                    stringResource(R.string.kpm_control_running),
+                                    color = colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
+                    input.exitCode?.let { code ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (code == 0) Icons.Rounded.CheckCircle
+                                else Icons.Rounded.Error,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = if (code == 0) colorScheme.primary else colorScheme.error,
+                            )
+                            Text(
+                                text = stringResource(
+                                    if (code == 0) R.string.kpm_control_success
+                                    else R.string.kpm_control_failed,
+                                ),
+                                style = textStyles.body2,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = stringResource(R.string.config_exit_code, code),
+                                style = textStyles.footnote1,
+                                color = colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+                    }
+                    input.error?.let { error ->
+                        AppCard(
+                            insideMargin = PaddingValues(14.dp),
+                        ) {
+                            Text(
+                                text = error,
+                                style = textStyles.footnote1,
+                                color = colorScheme.error,
+                            )
+                        }
+                    }
+                    if (input.output.isNotBlank()) {
                         Text(
-                            text = stringResource(R.string.config_exit_code, code),
+                            stringResource(R.string.kpm_output),
                             style = textStyles.footnote1,
                             color = colorScheme.onSurfaceVariantSummary,
                         )
+                        KpmMiuixCodeCard(input.output, context)
                     }
-                }
-                input.error?.let { error ->
-                    AppCard(
-                        insideMargin = PaddingValues(14.dp),
-                    ) {
+                    if (input.logLines.isNotEmpty()) {
                         Text(
-                            text = error,
+                            stringResource(R.string.kpm_kernel_log),
                             style = textStyles.footnote1,
-                            color = colorScheme.error,
+                            color = colorScheme.onSurfaceVariantSummary,
+                        )
+                        KpmMiuixCodeCard(
+                            text = input.logLines.joinToString("\n"),
+                            context = context,
+                            copyLabel = R.string.kpm_control_copy_result,
                         )
                     }
-                }
-                if (input.output.isNotBlank()) {
-                    Text(
-                        stringResource(R.string.kpm_output),
-                        style = textStyles.footnote1,
-                        color = colorScheme.onSurfaceVariantSummary,
-                    )
-                    KpmMiuixCodeCard(input.output, context)
-                }
-                if (input.logLines.isNotEmpty()) {
-                    Text(
-                        stringResource(R.string.kpm_kernel_log),
-                        style = textStyles.footnote1,
-                        color = colorScheme.onSurfaceVariantSummary,
-                    )
-                    KpmMiuixCodeCard(
-                        text = input.logLines.joinToString("\n"),
-                        context = context,
-                        copyLabel = R.string.kpm_control_copy_result,
-                    )
                 }
                 HorizontalDivider(
                     modifier = Modifier.padding(top = 8.dp),
@@ -386,6 +381,29 @@ internal fun KpmMiuixControlDialog(
                     )
                 }
             }
+        },
+    )
+}
+
+@Composable
+private fun KpmMiuixChip(
+    text: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    TextButton(
+        text = text,
+        onClick = onClick,
+        enabled = enabled,
+        minWidth = 0.dp,
+        minHeight = 0.dp,
+        cornerRadius = 100.dp,
+        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+        colors = if (selected) {
+            ButtonDefaults.textButtonColorsPrimary()
+        } else {
+            ButtonDefaults.textButtonColors()
         },
     )
 }
@@ -601,15 +619,11 @@ private fun KpmMiuixChoiceField(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             visible.forEach { option ->
-                TextButton(
+                KpmMiuixChip(
                     text = option,
-                    onClick = { onSelected(option) },
+                    selected = option == effective,
                     enabled = enabled,
-                    colors = if (option == effective) {
-                        ButtonDefaults.textButtonColorsPrimary()
-                    } else {
-                        ButtonDefaults.textButtonColors()
-                    },
+                    onClick = { onSelected(option) },
                 )
             }
         }

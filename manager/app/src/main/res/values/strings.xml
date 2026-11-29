@@ -559,8 +559,8 @@
     <string name="install_kpm_module_bundled">Bundled: %1$s</string>
     <string name="install_kpm_module_bundled_missing">No bundled kpm.ko; select a matching .ko</string>
     <string name="install_kpm_module_vermagic">Built for kernel %1$s</string>
-    <string name="install_kpm_module_vermagic_mismatch">Built for kernel %1$s, but this device runs %2$s. You can still install it.</string>
-    <string name="install_kpm_module_vermagic_unknown">Cannot read the kernel version from .modinfo in this .ko</string>
+    <string name="install_kpm_module_vermagic_mismatch">Built for %1$s; this kernel is %2$s.</string>
+    <string name="install_kpm_module_vermagic_unknown">No kernel version in .modinfo</string>
     <string name="install_kpm_module_custom">Select kpm.ko</string>
     <string name="install_kpm_module_clear">Clear custom .ko</string>
     <string name="install_kpm_module_unavailable">No bundled kpm.ko; select one first.</string>
@@ -1735,6 +1735,7 @@
     <string name="kmod_title">Kernel modules</string>
     <string name="kmod_overview_count">Installed %1$d · loaded %2$d</string>
     <string name="kmod_overview_kernel">Kernel %1$s</string>
+    <string name="kmod_overview_kmi">KMI: %1$s</string>
     <string name="kmod_overview_ksud">ksud: %1$s</string>
     <string name="kmod_overview_ksud_missing">ksud could not be found; only system insmod or a custom command can be used.</string>
     <string name="kmod_overview_storage">Storage: %1$s</string>
@@ -1796,8 +1797,11 @@
     <string name="kmod_unmanaged_used_by">Used by: %1$s</string>
     <string name="kmod_editor_title_install">Install kernel module</string>
     <string name="kmod_editor_title_edit">Edit kernel module</string>
-    <string name="kmod_editor_pick_file">Choose a .ko file</string>
+    <string name="kmod_editor_pick_file">Choose a .ko file or module zip</string>
     <string name="kmod_editor_no_file">No file selected</string>
+    <string name="kmod_archive_choices_title">Choose the module to import</string>
+    <string name="kmod_archive_none_matching">No .ko matches this kernel; pick one manually.</string>
+    <string name="kmod_archive_empty">No .ko files were found in this archive.</string>
     <string name="kmod_editor_file_label">Module file</string>
     <string name="kmod_editor_name">Module name</string>
     <string name="kmod_editor_name_invalid">The module name may contain only letters, digits and underscores.</string>
@@ -1807,6 +1811,8 @@
     <string name="kmod_editor_command_required">Enter a custom load command.</string>
     <string name="kmod_editor_params">Load parameters</string>
     <string name="kmod_editor_params_hint">key=value key2=value2</string>
+    <string name="kmod_editor_params_declared">Module parameters: %1$s</string>
+    <string name="kmod_editor_params_archive">Load parameters were imported from the archive.</string>
     <string name="kmod_editor_boot_stage">Load on boot</string>
     <string name="kmod_editor_load_now">Load after installing</string>
     <string name="kmod_editor_reload_after_save">Reload after saving</string>
@@ -1817,7 +1823,6 @@
     <string name="kmod_editor_installing">Installing…</string>
     <string name="kmod_editor_saving">Saving…</string>
     <string name="kmod_editor_confirm_save">Save</string>
-    <string name="kmod_editor_vermagic">vermagic: %1$s</string>
     <string name="kmod_editor_depends">Depends: %1$s</string>
     <string name="kmod_editor_replace_warning">A module named %1$s already exists; installing will replace it.</string>
     <string name="kmod_editor_warn_unreadable">The selected file cannot be read.</string>
@@ -1827,7 +1832,8 @@
     <string name="kmod_editor_warn_not_elf64">The selected module is not a 64-bit little-endian ELF.</string>
     <string name="kmod_editor_warn_not_relocatable">The selected ELF is not a loadable kernel module (ET_REL).</string>
     <string name="kmod_editor_warn_arch">The selected module is neither arm64 nor x86-64.</string>
-    <string name="kmod_editor_warn_vermagic">Module vermagic %1$s does not match the running kernel (%2$s).</string>
+    <string name="kmod_editor_warn_kmi">Module KMI %1$s; this kernel is %2$s.</string>
+    <string name="kmod_editor_warn_kmi_line">Module built for %1$s; this kernel is %2$s.</string>
     <string name="kmod_toast_installed">Installed %1$s</string>
     <string name="kmod_toast_updated">Saved %1$s</string>
     <string name="kmod_toast_loaded">Loaded %1$s</string>

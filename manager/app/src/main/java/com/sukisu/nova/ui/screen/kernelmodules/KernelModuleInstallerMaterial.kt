@@ -85,6 +85,7 @@ import com.sukisu.nova.ui.component.material.expressiveTopAppBarColors
 import com.sukisu.nova.ui.component.statustag.StatusTag
 import com.sukisu.nova.ui.util.CustomTextKey
 import com.sukisu.nova.ui.util.customText
+import com.sukisu.nova.ui.util.vermagicKmi
 
 private val KmodLoadMethodsMaterial = listOf(
     KmodLoadMethod.KSUD,
@@ -711,6 +712,12 @@ private fun OverviewCardMaterial(snapshot: KmodSnapshot) {
                         text = stringResource(R.string.kmod_overview_kernel, snapshot.kernelRelease),
                         style = MaterialTheme.typography.bodyMedium,
                     )
+                    vermagicKmi(snapshot.kernelRelease)?.let { kmi ->
+                        Text(
+                            text = stringResource(R.string.kmod_overview_kmi, kmi),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
                 }
                 val ksud = snapshot.ksudPath
                 Text(
@@ -1275,6 +1282,55 @@ private fun MaterialEditorDialog(
                     }
                 }
 
+                if (editor.archiveChoices.isNotEmpty()) {
+                    SegmentedColumn(title = stringResource(R.string.kmod_archive_choices_title)) {
+                        if (editor.archiveChoices.none { it.matches }) {
+                            item(key = "archive-hint") {
+                                SegmentedListItem(
+                                    headlineContent = {
+                                        Text(
+                                            text = stringResource(
+                                                R.string.kmod_archive_none_matching,
+                                            ),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                        editor.archiveChoices.forEach { candidate ->
+                            item(key = "archive-${candidate.path}") {
+                                val onEntryClick: (() -> Unit)? =
+                                    if (installing || editor.probing) {
+                                        null
+                                    } else {
+                                        { actions.onSelectArchiveEntry(candidate.path) }
+                                    }
+                                SegmentedListItem(
+                                    headlineContent = {
+                                        Text(
+                                            text = candidate.fileName,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontFamily = FontFamily.Monospace,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    supportingContent = {
+                                        Text(
+                                            text = candidate.kmi ?: "—",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    },
+                                    onClick = onEntryClick,
+                                )
+                            }
+                        }
+                    }
+                }
+
                 SegmentedColumn(title = stringResource(R.string.kmod_editor_method)) {
                     KmodLoadMethodsMaterial.forEach { method ->
                         item(key = "method-${method.id}") {
@@ -1318,17 +1374,30 @@ private fun MaterialEditorDialog(
                             label = stringResource(R.string.kmod_editor_params),
                             value = editor.params,
                             onValueChange = {
-                                actions.onEditorChange(editor.copy(params = it))
+                                actions.onEditorChange(
+                                    editor.copy(params = it, paramsImported = false),
+                                )
                             },
                             enabled = !installing,
                             placeholder = null,
                             maxLines = 2,
                             supportingContent = {
-                                Text(
-                                    text = stringResource(R.string.kmod_editor_params_hint),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = stringResource(R.string.kmod_editor_params_hint),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    if (editor.paramsImported) {
+                                        Text(
+                                            text = stringResource(
+                                                R.string.kmod_editor_params_archive,
+                                            ),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                }
                             },
                         )
                     }
@@ -1427,14 +1496,6 @@ private fun EditorProbeMaterial(
         )
 
         else -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            probe.info?.vermagic?.takeIf { it.isNotBlank() }?.let { vermagic ->
-                Text(
-                    text = stringResource(R.string.kmod_editor_vermagic, vermagic),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
             val depends = probe.info?.depends.orEmpty()
             if (depends.isNotEmpty()) {
                 Text(
@@ -1446,11 +1507,22 @@ private fun EditorProbeMaterial(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            kmodProbeVermagicWarning(probe, snapshot?.kernelRelease.orEmpty())?.let { warning ->
+            val declaredParams = probe.info?.params.orEmpty()
+            if (declaredParams.isNotEmpty()) {
+                Text(
+                    text = stringResource(
+                        R.string.kmod_editor_params_declared,
+                        declaredParams.joinToString(", ") { it.label },
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            kmodProbeKmiWarning(probe, snapshot?.kernelRelease.orEmpty())?.let { warning ->
                 Text(
                     text = warning,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             if (editor.duplicate) {

@@ -142,7 +142,7 @@ fun installKpmKernelModule(
             val running = getKernelRelease()
             // Bundled modules use a generic vermagic on purpose; only a custom
             // module is expected to match this device's kernel.
-            if (customModule != null && !kpmVermagicMatchesKernel(vermagic, running)) {
+            if (customModule != null && !vermagicMatchesKernel(vermagic, running)) {
                 onStdout("- Note: running kernel is $running; installing anyway, ksud retries with its vermagic")
             }
         }

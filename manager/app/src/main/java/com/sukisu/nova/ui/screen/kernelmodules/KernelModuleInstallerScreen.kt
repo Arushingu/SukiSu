@@ -17,25 +17,42 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import com.sukisu.nova.R
+import com.sukisu.nova.parseKernelVersion
 import com.sukisu.nova.ui.LocalUiMode
 import com.sukisu.nova.ui.UiMode
 import com.sukisu.nova.ui.component.dialog.rememberConfirmDialog
 import com.sukisu.nova.ui.navigation3.LocalNavigator
+import com.sukisu.nova.ui.util.KoArchiveCandidate
 import com.sukisu.nova.ui.util.KoProbeFailure
 import com.sukisu.nova.ui.util.KoProbeResult
+import com.sukisu.nova.ui.util.KoStageResult
+import com.sukisu.nova.ui.util.extractKoArchiveCandidate
 import com.sukisu.nova.ui.util.getFileName
-import com.sukisu.nova.ui.util.kpmVermagicMatchesKernel
 import com.sukisu.nova.ui.util.probeKoModule
+import com.sukisu.nova.ui.util.readKoArchiveParams
+import com.sukisu.nova.ui.util.scanKoArchive
+import com.sukisu.nova.ui.util.stagePickedKoFile
+import com.sukisu.nova.ui.util.vermagicKernelLine
+import com.sukisu.nova.ui.util.vermagicKmi
+import com.sukisu.nova.ui.util.vermagicKmiOrLine
+import com.sukisu.nova.ui.util.vermagicMatchesKernel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 @Immutable
 internal data class KmodEditorState(
     val editing: Boolean = false,
     val original: KmodEntry? = null,
-    val uri: Uri? = null,
+    /** Distinguishes async pick results from stale ones. */
+    val pickId: Long = 0,
+    /** Picked .ko (or .ko extracted from an archive) staged in the app cache. */
+    val stagedPath: String = "",
+    /** Staged archive while the user chooses one of several .ko entries. */
+    val archivePath: String = "",
+    val archiveChoices: List<KoArchiveCandidate> = emptyList(),
     val fileName: String = "",
     val probing: Boolean = false,
     val probe: KoProbeResult? = null,
@@ -43,6 +60,8 @@ internal data class KmodEditorState(
     val method: KmodLoadMethod = KmodLoadMethod.KSUD,
     val command: String = "",
     val params: String = "",
+    /** Load parameters were taken from the archive rather than typed by the user. */
+    val paramsImported: Boolean = false,
     val bootStage: KmodBootStage = KmodBootStage.OFF,
     val loadNow: Boolean = true,
     val installing: Boolean = false,
@@ -110,6 +129,7 @@ internal data class KernelModuleInstallerActions(
     val onRemoveSelf: (String) -> Unit = {},
     val onInstall: () -> Unit = {},
     val onPickFile: () -> Unit = {},
+    val onSelectArchiveEntry: (String) -> Unit = {},
     val onEditorChange: (KmodEditorState) -> Unit = {},
     val onDismissEditor: () -> Unit = {},
     val onSubmitEditor: () -> Unit = {},
@@ -121,7 +141,7 @@ fun KernelModuleInstallerScreen() {
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
-    val repository = remember { KernelModuleInstallerRepository(context) }
+    val repository = remember { KernelModuleInstallerRepository() }
     var state by remember { mutableStateOf(KernelModuleInstallerUiState()) }
 
     fun applySnapshot(snapshot: KmodSnapshot) {
@@ -197,8 +217,15 @@ fun KernelModuleInstallerScreen() {
         }
     }
 
+    fun discardEditorFiles(editor: KmodEditorState?) {
+        editor ?: return
+        editor.stagedPath.takeIf { it.isNotBlank() }?.let { File(it).delete() }
+        editor.archivePath.takeIf { it.isNotBlank() }?.let { File(it).delete() }
+    }
+
     fun openInstallEditor() {
         if (state.busy || state.snapshot == null) return
+        discardEditorFiles(state.editor)
         state = state.copy(
             editor = KmodEditorState(
                 method = if (state.snapshot?.ksudPath != null) {
@@ -210,14 +237,83 @@ fun KernelModuleInstallerScreen() {
         )
     }
 
+    suspend fun applyStagedKo(file: File, fileName: String, pickId: Long) {
+        val probe = withContext(Dispatchers.IO) { probeKoModule(file) }
+        val current = state.editor
+        if (current?.pickId != pickId) {
+            file.delete()
+            return
+        }
+        val name = probe.info?.name?.let(::canonicalKmodName)
+            ?: kmodNameFromFileName(fileName)
+        val duplicate = state.snapshot?.manifest?.modules?.any { it.name == name } == true
+        state = state.copy(
+            editor = current.copy(
+                probing = false,
+                probe = probe,
+                name = name,
+                duplicate = duplicate,
+                stagedPath = file.absolutePath,
+            ),
+        )
+    }
+
+    suspend fun applyArchiveCandidate(
+        archive: File,
+        candidate: KoArchiveCandidate,
+        pickId: Long,
+    ) {
+        val extracted = withContext(Dispatchers.IO) {
+            val file = extractKoArchiveCandidate(context, archive, candidate.path)
+            if (file == null) null else file to readKoArchiveParams(archive, candidate)
+        }
+        val current = state.editor
+        if (current?.pickId != pickId) {
+            extracted?.first?.delete()
+            archive.delete()
+            return
+        }
+        archive.delete()
+        if (extracted == null) {
+            state = state.copy(
+                editor = current.copy(
+                    probing = false,
+                    error = resources.getString(R.string.kmod_editor_warn_unreadable),
+                ),
+            )
+            return
+        }
+        val (file, params) = extracted
+        val name = candidate.info.name?.let(::canonicalKmodName)
+            ?: kmodNameFromFileName(candidate.fileName)
+        val duplicate = state.snapshot?.manifest?.modules?.any { it.name == name } == true
+        state = state.copy(
+            editor = current.copy(
+                probing = false,
+                error = null,
+                archivePath = "",
+                archiveChoices = emptyList(),
+                stagedPath = file.absolutePath,
+                fileName = candidate.fileName,
+                probe = KoProbeResult(info = candidate.info),
+                name = name,
+                duplicate = duplicate,
+                params = params.ifBlank { current.params },
+                paramsImported = params.isNotBlank(),
+            ),
+        )
+    }
+
     fun probePickedFile(uri: Uri) {
         if (state.busy) return
         val fileName = uri.getFileName(context) ?: "module.ko"
         val snapshot = state.snapshot
         val previous = state.editor
+        discardEditorFiles(previous)
+        val pickId = System.nanoTime()
         state = state.copy(
             editor = KmodEditorState(
-                uri = uri,
+                pickId = pickId,
                 fileName = fileName,
                 probing = true,
                 method = previous?.method ?: if (snapshot?.ksudPath != null) {
@@ -232,25 +328,91 @@ fun KernelModuleInstallerScreen() {
             ),
         )
         scope.launch {
-            val probe = withContext(Dispatchers.IO) { probeKoModule(context, uri) }
+            val staged = withContext(Dispatchers.IO) { stagePickedKoFile(context, uri, fileName) }
             val current = state.editor
-            if (current?.uri != uri) return@launch
-            val name = probe.info?.name?.let(::canonicalKmodName)
-                ?: kmodNameFromFileName(fileName)
-            val duplicate = state.snapshot?.manifest?.modules?.any { it.name == name } == true
-            state = state.copy(
-                editor = current.copy(
-                    probing = false,
-                    probe = probe,
-                    name = name,
-                    duplicate = duplicate,
-                ),
-            )
+            if (current?.pickId != pickId) {
+                if (staged is KoStageResult.Ok) staged.file.delete()
+                return@launch
+            }
+            when (staged) {
+                KoStageResult.Unreadable -> {
+                    state = state.copy(
+                        editor = current.copy(
+                            probing = false,
+                            error = resources.getString(R.string.kmod_editor_warn_unreadable),
+                        ),
+                    )
+                }
+
+                KoStageResult.TooLarge -> {
+                    state = state.copy(
+                        editor = current.copy(
+                            probing = false,
+                            probe = KoProbeResult(failure = KoProbeFailure.TOO_LARGE),
+                        ),
+                    )
+                }
+
+                is KoStageResult.Ok -> {
+                    if (!staged.isZip) {
+                        applyStagedKo(staged.file, fileName, pickId)
+                        return@launch
+                    }
+                    val kernelRelease = state.snapshot?.kernelRelease.orEmpty()
+                    val candidates = withContext(Dispatchers.IO) {
+                        scanKoArchive(staged.file, kernelRelease)
+                    }
+                    val afterScan = state.editor
+                    if (afterScan?.pickId != pickId) {
+                        staged.file.delete()
+                        return@launch
+                    }
+                    if (candidates.isEmpty()) {
+                        staged.file.delete()
+                        state = state.copy(
+                            editor = afterScan.copy(
+                                probing = false,
+                                error = resources.getString(R.string.kmod_archive_empty),
+                            ),
+                        )
+                        return@launch
+                    }
+                    val matching = candidates.filter { it.matches }
+                    val only = when {
+                        matching.size == 1 -> matching.first()
+                        matching.isEmpty() && candidates.size == 1 -> candidates.first()
+                        else -> null
+                    }
+                    if (only != null) {
+                        applyArchiveCandidate(staged.file, only, pickId)
+                    } else {
+                        state = state.copy(
+                            editor = afterScan.copy(
+                                probing = false,
+                                archivePath = staged.file.absolutePath,
+                                archiveChoices = matching.ifEmpty {
+                                    candidates
+                                },
+                            ),
+                        )
+                    }
+                }
+            }
         }
+    }
+
+    fun chooseArchiveEntry(path: String) {
+        val editor = state.editor ?: return
+        if (editor.probing || editor.archivePath.isBlank()) return
+        val candidate = editor.archiveChoices.firstOrNull { it.path == path } ?: return
+        val archive = File(editor.archivePath)
+        state = state.copy(editor = editor.copy(probing = true, error = null))
+        scope.launch { applyArchiveCandidate(archive, candidate, editor.pickId) }
     }
 
     fun openEditEditor(entry: KmodEntry) {
         if (state.busy) return
+        discardEditorFiles(state.editor)
         state = state.copy(
             editor = KmodEditorState(
                 editing = true,
@@ -271,6 +433,7 @@ fun KernelModuleInstallerScreen() {
         state = state.copy(busy = false)
         reloadSnapshot()
         if (result.ok) {
+            discardEditorFiles(state.editor)
             state = state.copy(editor = null)
             showToast(successMessage)
         } else {
@@ -325,7 +488,13 @@ fun KernelModuleInstallerScreen() {
             return
         }
 
-        val uri = editor.uri ?: return
+        val file = editor.stagedPath.takeIf { it.isNotBlank() }?.let(::File)
+        if (file == null || !file.isFile) {
+            state = state.copy(
+                editor = editor.copy(error = resources.getString(R.string.kmod_editor_invalid_file)),
+            )
+            return
+        }
         if (editor.probing || editor.probe == null) {
             state = state.copy(
                 editor = editor.copy(error = resources.getString(R.string.kmod_editor_still_probing)),
@@ -357,7 +526,7 @@ fun KernelModuleInstallerScreen() {
         )
         scope.launch {
             val result = try {
-                repository.install(KmodInstallRequest(uri, entry, editor.loadNow))
+                repository.install(KmodInstallRequest(file, entry, editor.loadNow))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -470,9 +639,13 @@ fun KernelModuleInstallerScreen() {
         onRemoveSelf = ::requestSelfRemoval,
         onInstall = ::openInstallEditor,
         onPickFile = { pickKoLauncher.launch(arrayOf("*/*")) },
+        onSelectArchiveEntry = ::chooseArchiveEntry,
         onEditorChange = { editor -> state = state.copy(editor = editor) },
         onDismissEditor = {
-            if (state.editor?.installing != true) state = state.copy(editor = null)
+            if (state.editor?.installing != true) {
+                discardEditorFiles(state.editor)
+                state = state.copy(editor = null)
+            }
         },
         onSubmitEditor = ::submitEditor,
     )
@@ -558,7 +731,9 @@ internal fun kmodManagedSummary(item: KmodManagedItem): String {
         kmodBootStageLabel(item.entry.bootStage),
         formatKmodSize(item.sizeBytes),
     )
-    if (item.entry.vermagic.isNotBlank()) parts += item.entry.vermagic
+    if (item.entry.vermagic.isNotBlank()) {
+        vermagicKmiOrLine(item.entry.vermagic)?.let { parts += it }
+    }
     if (!item.filePresent) parts += stringResource(R.string.kmod_card_missing_file)
     return parts.joinToString(" · ")
 }
@@ -596,10 +771,24 @@ internal fun kmodProbeFailureText(failure: KoProbeFailure): String = stringResou
     },
 )
 
+/**
+ * GKI kernels compare the module's KMI when it records one; modules without
+ * the android tag fall back to the kernel line (a 6.1 module on android14-6.1).
+ * Pre-5.10 vendor kernels have no KMI, so no warning is shown.
+ */
 @Composable
-internal fun kmodProbeVermagicWarning(probe: KoProbeResult, kernelRelease: String): String? {
+internal fun kmodProbeKmiWarning(probe: KoProbeResult, kernelRelease: String): String? {
     val vermagic = probe.info?.vermagic?.takeIf { it.isNotBlank() } ?: return null
     if (kernelRelease.isBlank()) return null
-    if (kpmVermagicMatchesKernel(vermagic, kernelRelease)) return null
-    return stringResource(R.string.kmod_editor_warn_vermagic, vermagic, kernelRelease)
+    if (vermagicMatchesKernel(vermagic, kernelRelease)) return null
+    if (!parseKernelVersion(kernelRelease).isGKI()) return null
+    val deviceKmi = vermagicKmi(kernelRelease) ?: return null
+    val moduleKmi = vermagicKmi(vermagic)
+    if (moduleKmi != null) {
+        if (moduleKmi == deviceKmi) return null
+        return stringResource(R.string.kmod_editor_warn_kmi, moduleKmi, deviceKmi)
+    }
+    val moduleLine = vermagicKernelLine(vermagic) ?: return null
+    if (moduleLine == deviceKmi.substringAfter('-')) return null
+    return stringResource(R.string.kmod_editor_warn_kmi_line, moduleLine, deviceKmi)
 }

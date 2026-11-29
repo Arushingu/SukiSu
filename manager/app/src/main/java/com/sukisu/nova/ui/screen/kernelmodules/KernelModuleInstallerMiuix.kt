@@ -68,6 +68,7 @@ import com.sukisu.nova.ui.util.BlurredBar
 import com.sukisu.nova.ui.util.CustomTextKey
 import com.sukisu.nova.ui.util.customText
 import com.sukisu.nova.ui.util.rememberBlurBackdrop
+import com.sukisu.nova.ui.util.vermagicKmi
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
@@ -475,6 +476,13 @@ private fun OverviewCardMiuix(snapshot: KmodSnapshot) {
                         style = textStyles.body2,
                         color = colorScheme.onSurfaceVariantSummary,
                     )
+                    vermagicKmi(snapshot.kernelRelease)?.let { kmi ->
+                        Text(
+                            text = stringResource(R.string.kmod_overview_kmi, kmi),
+                            style = textStyles.body2,
+                            color = colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
                 }
                 val ksud = snapshot.ksudPath
                 if (ksud != null) {
@@ -1060,6 +1068,34 @@ private fun MiuixEditorDialog(
                     }
                 }
 
+                if (editor.archiveChoices.isNotEmpty()) {
+                    AppCard(modifier = Modifier.fillMaxWidth()) {
+                        BasicComponent(
+                            title = stringResource(R.string.kmod_archive_choices_title),
+                        )
+                        if (editor.archiveChoices.none { it.matches }) {
+                            Text(
+                                text = stringResource(R.string.kmod_archive_none_matching),
+                                modifier = Modifier.padding(
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    bottom = 8.dp,
+                                ),
+                                style = textStyles.footnote1,
+                                color = colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+                        editor.archiveChoices.forEach { candidate ->
+                            ArrowPreference(
+                                title = candidate.fileName,
+                                summary = candidate.kmi ?: "—",
+                                enabled = !installing && !editor.probing,
+                                onClick = { actions.onSelectArchiveEntry(candidate.path) },
+                            )
+                        }
+                    }
+                }
+
                 AppCard(modifier = Modifier.fillMaxWidth()) {
                     BasicComponent(
                         title = stringResource(R.string.kmod_editor_name),
@@ -1114,7 +1150,11 @@ private fun MiuixEditorDialog(
                     TextField(
                         value = editor.params,
                         onValueChange = {
-                            if (!installing) actions.onEditorChange(editor.copy(params = it))
+                            if (!installing) {
+                                actions.onEditorChange(
+                                    editor.copy(params = it, paramsImported = false),
+                                )
+                            }
                         },
                         label = stringResource(R.string.kmod_editor_params),
                         modifier = Modifier.fillMaxWidth(),
@@ -1129,6 +1169,14 @@ private fun MiuixEditorDialog(
                     style = textStyles.footnote1,
                     color = colorScheme.onSurfaceVariantSummary,
                 )
+                if (editor.paramsImported) {
+                    Text(
+                        text = stringResource(R.string.kmod_editor_params_archive),
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        style = textStyles.footnote1,
+                        color = colorScheme.primary,
+                    )
+                }
 
                 AppCard(modifier = Modifier.fillMaxWidth()) {
                     OverlayDropdownPreference(
@@ -1232,14 +1280,6 @@ private fun EditorProbeMiuix(
             )
 
             else -> {
-                probe.info?.vermagic?.takeIf { it.isNotBlank() }?.let { vermagic ->
-                    Text(
-                        text = stringResource(R.string.kmod_editor_vermagic, vermagic),
-                        style = textStyles.footnote2,
-                        fontFamily = FontFamily.Monospace,
-                        color = colorScheme.onSurfaceVariantSummary,
-                    )
-                }
                 val depends = probe.info?.depends.orEmpty()
                 if (depends.isNotEmpty()) {
                     Text(
@@ -1251,11 +1291,22 @@ private fun EditorProbeMiuix(
                         color = colorScheme.onSurfaceVariantSummary,
                     )
                 }
-                kmodProbeVermagicWarning(probe, snapshot?.kernelRelease.orEmpty())?.let { warning ->
+                val declaredParams = probe.info?.params.orEmpty()
+                if (declaredParams.isNotEmpty()) {
+                    Text(
+                        text = stringResource(
+                            R.string.kmod_editor_params_declared,
+                            declaredParams.joinToString(", ") { it.label },
+                        ),
+                        style = textStyles.footnote2,
+                        color = colorScheme.onSurfaceVariantSummary,
+                    )
+                }
+                kmodProbeKmiWarning(probe, snapshot?.kernelRelease.orEmpty())?.let { warning ->
                     Text(
                         text = warning,
                         style = textStyles.footnote2,
-                        color = colorScheme.error,
+                        color = colorScheme.onSurfaceVariantSummary,
                     )
                 }
                 if (editor.duplicate) {
