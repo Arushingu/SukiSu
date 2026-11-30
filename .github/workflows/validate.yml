@@ -65,7 +65,7 @@ jobs:
             ci_artifact_remote_tag ci_artifact_remote_enabled \
             ci_artifact_remote_release ci_artifact_remote_put \
             ci_artifact_remote_prune ci_artifact_remote_prune_once \
-            ci_artifact_names \
+            ci_artifact_zip_dir ci_artifact_names \
             ci_download_artifact ci_download_all_artifacts \
             ci_summary_artifacts ci_summary_release ci_summary_graph \
             ci_parallel_acquire ci_parallel_release \

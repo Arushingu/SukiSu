@@ -180,8 +180,11 @@ so artifacts move through these places, tried in this order by
    layout the peer transfer cannot. Downloads are anonymous release URLs.
 
    One zip per artifact, not one file per asset: a job uploads once instead of
-   dozens of times, and a release asset cannot carry a slash. `ci_artifact_put`
-   replaces the same-named asset, so a re-run of a job does not collide, and
+   dozens of times, and a release asset cannot carry a slash. The archive is
+   made with `python3 -m zipfile`, not the `zip` command: the ddk-min image that
+   builds the kernel modules has python3 but no zip/unzip, and a missing `zip`
+   used to leave every LKM on `/ci` alone. `ci_artifact_put` replaces the
+   same-named asset, so a re-run of a job does not collide, and
    `ci_artifact_remote_prune` deletes the releases of runs older than the newest
    `CI_ARTIFACT_KEEP_RUNS` (default 2, ~240 MiB), once per run per runner, never
    touching the run that is pruning — deleting a release is also what makes the

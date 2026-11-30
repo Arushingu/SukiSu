@@ -272,9 +272,12 @@ cb_release_asset_names() {
 	tmp="$(mktemp)"
 	status="$(cb_request GET \
 		"$(cb_api)/repos/${repo}/releases/tags/$(cb_urlencode "$tag")" "$tmp")" || true
-	if [ "$status" = "200" ]; then
-		cb_json asset-names "$tmp" 2>/dev/null || true
+	if [ "$status" != "200" ]; then
+		echo "codeberg: cannot list assets of ${tag} (HTTP ${status})" >&2
+		rm -f "$tmp"
+		return 1
 	fi
+	cb_json asset-names "$tmp" 2>/dev/null || true
 	rm -f "$tmp"
 }
 

@@ -157,7 +157,8 @@ Codeberg 是跨机器、跨 run 都能用的那一层，大文件也走它，不
 那台机器的 `/ci`。
 
 上传不再是 git 推分支：一个产物一次 API 上传，zip 里保留目录结构（release
-资产名是扁平的，放不下子目录）。
+资产名是扁平的，放不下子目录）。打包/解包走 python3 的 `zipfile`，因为
+`ddk-min` 镜像里没有 `zip`/`unzip`，LKM 产物以前就卡在这一步。
 
 产物就留在 Codeberg 的 release 上，不再回传到 Forgejo：job summary 里的下载
 链接直接指 `https://codeberg.org/<repo>/releases/download/<tag>/<file>`。

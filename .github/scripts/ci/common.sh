@@ -141,6 +141,25 @@ ci_artifact_put() {
 	ci_artifact_remote_put "$name" "$dest"
 }
 
+# ci_artifact_zip_dir DIR OUT
+#   Packs DIR's contents (not DIR itself) into OUT. `zip` is missing from the
+#   ddk-min image where the kernel modules are built; python3 is present in
+#   both images, and the stdlib does the same job with no extra dependency.
+ci_artifact_zip_dir() {
+	python3 - "$1" "$2" <<'PY'
+import os
+import sys
+import zipfile
+
+root, out = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+    for base, _dirs, files in os.walk(root):
+        for name in files:
+            path = os.path.join(base, name)
+            archive.write(path, os.path.relpath(path, root))
+PY
+}
+
 # ci_artifact_remote_tag [RUN_ID]
 #   One release per run, named after the run id so the age of a release is
 #   visible without reading it and pruning a run is deleting one tag.
@@ -193,10 +212,10 @@ ci_artifact_remote_put() {
 	repo="$(cb_artifact_repo)"
 	work="$(mktemp -d)"
 	zip="${work}/${name}.zip"
-	# -X drops the per-file metadata; the payloads are already compressed, so
-	# the archive is a container, not a size win.
-	if ! (cd "$dir" && zip -qr -X "$zip" .); then
-		echo "artifact ${name}: cannot zip ${dir}" >&2
+	# The build image has `zip`, but the ddk-min kernel image does not -- and
+	# that is where the LKM artifacts are produced. python3 is in both.
+	if ! ci_artifact_zip_dir "$dir" "$zip"; then
+		echo "artifact ${name}: cannot pack ${dir} with python3 zipfile" >&2
 		rm -rf "$work" 2>/dev/null || true
 		return 0
 	fi
@@ -267,11 +286,19 @@ ci_artifact_remote_prune_once() {
 #   manifest.json count, which excludes the `manager-ci/<sha>` tree. The Forgejo
 #   API is the last resort.
 ci_artifact_names() {
-	local run_id="${1:-${GITHUB_RUN_ID:-0}}" names="" local_dir entry
+	local run_id="${1:-${GITHUB_RUN_ID:-0}}" names="" local_dir entry remote
 	if ci_artifact_remote_enabled; then
 		cb_use_artifact_token
-		names="$(cb_release_asset_names "$(ci_artifact_remote_tag "$run_id")" "$(cb_artifact_repo)" |
-			sed -n 's/\.zip$//p' | sed '/^$/d' | sort -u)"
+		# A failed listing must not quietly degrade to this host's /ci: that
+		# is exactly how an artifact produced on the other runner disappears
+		# from the release without a single error in the log.
+		if remote="$(cb_release_asset_names "$(ci_artifact_remote_tag "$run_id")" "$(cb_artifact_repo)" 2>&1)"; then
+			names="$(printf '%s\n' "$remote" |
+				sed -n 's/\.zip$//p' | sed '/^$/d' | sort -u)"
+		else
+			echo "ci_artifact_names: ${remote}" >&2
+			return 1
+		fi
 	fi
 	local_dir="/ci/runs/${run_id}"
 	if [ -d "$local_dir" ]; then
@@ -371,7 +398,9 @@ ci_download_artifact() {
 			--connect-timeout 10 --max-time 1800 --progress-bar \
 			-o "$zip" "$url" 2>/dev/null; then
 			mkdir -p "$dest"
-			if unzip -q -o "$zip" -d "$dest"; then
+			# python3 -m zipfile is the counterpart of ci_artifact_zip_dir:
+			# ddk-min has no `unzip` either.
+			if python3 -m zipfile -e "$zip" "$dest" 2>/dev/null; then
 				rm -f "$zip"
 				echo "artifact ${name} downloaded from Codeberg (${tag}/${name}.zip)"
 				return 0
@@ -424,16 +453,18 @@ ci_download_all_artifacts() {
 	local dest="$1"
 	local run_id="${2:-${GITHUB_RUN_ID:-0}}"
 	local names name
-	names="$(ci_artifact_names "$run_id")" || true
+	names="$(ci_artifact_names "$run_id")" || return 1
 	[ -n "$names" ] || {
 		echo "no artifacts found for run ${run_id}" >&2
 		return 1
 	}
 	mkdir -p "$dest"
-	printf '%s\n' "$names" | while IFS= read -r name; do
+	# Not `printf | while`: that runs the loop in a subshell and a failed
+	# download would be swallowed, producing a release with missing files.
+	while IFS= read -r name; do
 		[ -n "$name" ] || continue
-		ci_download_artifact "$name" "$dest/$name" "$run_id"
-	done
+		ci_download_artifact "$name" "$dest/$name" "$run_id" || return 1
+	done < <(printf '%s\n' "$names")
 }
 
 # ci_summary_artifacts NAME...
