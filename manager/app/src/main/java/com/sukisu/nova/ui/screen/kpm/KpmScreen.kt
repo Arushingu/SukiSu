@@ -33,6 +33,7 @@ import com.sukisu.nova.ui.util.installKpmModule
 import com.sukisu.nova.ui.util.listKpmModules
 import com.sukisu.nova.ui.util.loadKpmModule
 import com.sukisu.nova.ui.util.uninstallKpmModule
+import com.sukisu.nova.ui.util.unloadKpmModule
 import com.sukisu.nova.ui.viewmodel.KpmViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -137,16 +138,22 @@ fun KpmScreen(navigator: Navigator, bottomInnerPadding: Dp = 0.dp) {
         onRequestUninstall = { moduleId ->
             if (!confirmingUninstall && !viewModel.uiState.value.isBusy) {
                 confirmingUninstall = true
+                val installed = viewModel.uiState.value.moduleList
+                    .firstOrNull { it.id == moduleId }?.installed != false
                 scope.launch {
                     try {
                         val result = confirmDialog.awaitConfirm(
                             title = context.getString(R.string.confirm_uninstall_title_with_filename),
-                            content = context.getString(R.string.confirm_uninstall_content, moduleId),
+                            content = context.getString(
+                                if (installed) R.string.confirm_uninstall_content
+                                else R.string.confirm_unload_content,
+                                moduleId,
+                            ),
                             confirm = context.getString(R.string.uninstall),
                             dismiss = context.getString(R.string.cancel)
                         )
                         if (result == ConfirmResult.Confirmed) viewModel.runOperation {
-                            handleModuleUninstall(appContext, moduleId, showToast, viewModel)
+                            handleModuleUninstall(appContext, moduleId, installed, showToast, viewModel)
                         }
                     } finally {
                         confirmingUninstall = false
@@ -219,10 +226,20 @@ private suspend fun handleModuleInstall(
 private suspend fun handleModuleUninstall(
     context: Context,
     moduleId: String,
+    installed: Boolean,
     showToast: suspend (String) -> Unit,
     viewModel: KpmViewModel
 ) {
     try {
+        if (!installed) {
+            val unloaded = withContext(Dispatchers.IO) {
+                require(isSafeKpmModuleId(moduleId))
+                unloadKpmModule(moduleId)
+            }
+            check(unloaded) { context.getString(R.string.config_command_rejected) }
+            showToast(context.getString(R.string.kpm_unloaded))
+            return
+        }
         val result = withContext(Dispatchers.IO) {
             require(isSafeKpmModuleId(moduleId))
             check(uninstallKpmModule(moduleId)) {

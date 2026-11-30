@@ -11,6 +11,7 @@ data class KpmModule(
     val description: String = "",
     val args: String = "",
     val enabled: Boolean = true,
+    val installed: Boolean = true,
     val loaded: Boolean = false,
     val hasAction: Boolean = false,
     val bootStage: String = "post-fs-data",

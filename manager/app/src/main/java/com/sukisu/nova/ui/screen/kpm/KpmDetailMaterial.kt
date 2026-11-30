@@ -70,6 +70,7 @@ fun KpmDetailMaterial(navigator: Navigator, viewModel: KpmDetailViewModel, state
         }
 
         val module = state.module
+        val installed = module?.installed != false
         var argsDraft by remember(module?.args) { mutableStateOf(module?.args.orEmpty()) }
 
         LazyColumn(
@@ -99,6 +100,13 @@ fun KpmDetailMaterial(navigator: Navigator, viewModel: KpmDetailViewModel, state
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                         )
+                        if (!installed) {
+                            Text(
+                                stringResource(R.string.kpm_detail_transient),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
                         module?.description?.takeIf { it.isNotBlank() }?.let {
                             Text(it, style = MaterialTheme.typography.bodyMedium)
                         }
@@ -106,7 +114,7 @@ fun KpmDetailMaterial(navigator: Navigator, viewModel: KpmDetailViewModel, state
                 }
             }
 
-            item(key = "autostart") {
+            if (installed) item(key = "autostart") {
                 Card(Modifier.fillMaxWidth()) {
                     SegmentedSwitchItem(
                         title = stringResource(R.string.kpm_detail_autostart),
@@ -125,7 +133,7 @@ fun KpmDetailMaterial(navigator: Navigator, viewModel: KpmDetailViewModel, state
                 }
             }
 
-            item(key = "args") {
+            if (installed) item(key = "args") {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SegmentedTextField(
@@ -137,7 +145,7 @@ fun KpmDetailMaterial(navigator: Navigator, viewModel: KpmDetailViewModel, state
                         )
                         OutlinedButton(
                             onClick = { viewModel.setArgs(argsDraft) },
-                            enabled = module != null && !state.isBusy && argsDraft != module?.args,
+                            enabled = module != null && !state.isBusy && argsDraft != module.args,
                         ) {
                             Text(stringResource(R.string.kpm_detail_save_args))
                         }
@@ -145,7 +153,7 @@ fun KpmDetailMaterial(navigator: Navigator, viewModel: KpmDetailViewModel, state
                 }
             }
 
-            item(key = "config") {
+            if (installed) item(key = "config") {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
@@ -216,12 +224,12 @@ fun KpmDetailMaterial(navigator: Navigator, viewModel: KpmDetailViewModel, state
                 ) {
                     FilledTonalButton(
                         onClick = viewModel::reload,
-                        enabled = !state.isBusy && module != null,
+                        enabled = !state.isBusy && module != null && installed,
                     ) {
                         Text(stringResource(R.string.kpm_detail_reload))
                     }
                     TextButton(
-                        onClick = viewModel::uninstall,
+                        onClick = { if (installed) viewModel.uninstall() else viewModel.unload() },
                         enabled = !state.isBusy && module != null,
                         colors = ButtonDefaults.textButtonColors(
                             contentColor = MaterialTheme.colorScheme.error,

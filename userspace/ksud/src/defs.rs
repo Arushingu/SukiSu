@@ -31,10 +31,16 @@ mod android {
     pub const MODULE_UPDATE_DIR: &str = concatcp!(ADB_DIR, "modules_update/");
     pub const METAMODULE_DIR: &str = concatcp!(ADB_DIR, "metamodule/");
     // KPM module files, per-module config text and the autostart manifest.
+    // Only the aarch64 KPM CLI reads the config and manifest, so gate those
+    // to keep -D warnings quiet on the 32-bit and x86_64 builds.
     pub const KPM_DIR: &str = concatcp!(ADB_DIR, "kpm");
+    #[cfg(target_arch = "aarch64")]
     pub const KPM_CONFIG_DIR: &str = concatcp!(ADB_DIR, "kpm/config");
+    #[cfg(target_arch = "aarch64")]
     pub const KPM_MANIFEST: &str = concatcp!(ADB_DIR, "kpm/manifest.json");
+    #[cfg(target_arch = "aarch64")]
     pub const KPM_MAX_CONFIG: usize = 64 * 1024;
+    #[cfg(target_arch = "aarch64")]
     pub const KPM_MAX_ARGS: usize = 1024;
     // Replaced module dirs are parked here until the next boot
     pub const HOT_INSTALL_TRASH_DIR: &str = concatcp!(WORKING_DIR, "hot_install_trash/");

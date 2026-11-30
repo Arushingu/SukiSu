@@ -189,7 +189,7 @@ static int handle_kpm_config(const struct ksu_kpm_cmd *cmd)
 
     if (cfg.subop == SUKISU_KPM_CONFIG_GID) {
         if (cfg.name || cfg.data || cfg.len) return -EINVAL;
-        return sukisu_kpm_bridge(SUKISU_KPM_CONFIG, SUKISU_KPM_CONFIG_GID, 0, 0, 0);
+        return sukisu_kpm_bridge(SUKISU_KPM_OP_CONFIG, SUKISU_KPM_CONFIG_GID, 0, 0, 0);
     }
     if (cfg.subop != SUKISU_KPM_CONFIG_SET &&
         cfg.subop != SUKISU_KPM_CONFIG_CLEAR)
@@ -206,7 +206,7 @@ static int handle_kpm_config(const struct ksu_kpm_cmd *cmd)
             rc = -EINVAL;
             goto out;
         }
-        rc = sukisu_kpm_bridge(SUKISU_KPM_CONFIG, SUKISU_KPM_CONFIG_CLEAR,
+        rc = sukisu_kpm_bridge(SUKISU_KPM_OP_CONFIG, SUKISU_KPM_CONFIG_CLEAR,
                                (unsigned long)name, 0, 0);
         goto out;
     }
@@ -225,7 +225,7 @@ static int handle_kpm_config(const struct ksu_kpm_cmd *cmd)
         goto out;
     }
     data[cfg.len] = '\0';
-    rc = sukisu_kpm_bridge(SUKISU_KPM_CONFIG, SUKISU_KPM_CONFIG_SET,
+    rc = sukisu_kpm_bridge(SUKISU_KPM_OP_CONFIG, SUKISU_KPM_CONFIG_SET,
                            (unsigned long)name, (unsigned long)data,
                            (unsigned long)cfg.len);
 out:

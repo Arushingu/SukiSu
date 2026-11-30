@@ -32,6 +32,11 @@ const KPM_RUN_BUF_SIZE: usize = 8192;
 const KPM_COMMAND_RECORD_SIZE: usize = 32 + 96 + 160;
 const KPM_COMMAND_HEADER: &str = "KPM-COMMANDS v1";
 
+/// Module that owns syscall/VFS path hiding.
+const PATH_HIDE_ID: &str = "PathHide";
+/// PathHide's pre-ksud default, imported when a companion rule is first added.
+const PATH_HIDE_LEGACY_CONFIG: &str = "/data/adb/app_privacy/sus_path.json";
+
 /// Boot stage at which ksud loads a KPM module.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq, clap::ValueEnum)]
 #[serde(rename_all = "kebab-case")]
@@ -109,6 +114,8 @@ struct KpmMeta {
     author: String,
     description: String,
     has_ctl0: bool,
+    /// Paths this module needs `PATH_HIDE_ID` to hide, from `.kpm.info`.
+    hide_paths: Vec<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -141,7 +148,10 @@ fn kpm_io(control_code: u32, arg1: u64, arg2: u64) -> Result<i32> {
 
 fn check_result(operation: &str, ret: i32) -> Result<()> {
     if ret < 0 {
-        bail!("{operation}: {}", io::Error::from_raw_os_error(-ret));
+        // Keep the io::Error in the chain: callers such as reload() treat
+        // -ENOENT from unload as "already unloaded".
+        let error = anyhow::Error::new(io::Error::from_raw_os_error(-ret));
+        return Err(error.context(operation.to_string()));
     }
     Ok(())
 }
@@ -189,6 +199,9 @@ where
     P: AsRef<Path>,
 {
     let path = path.as_ref();
+    if let Ok(meta) = read_kpm_meta(path) {
+        apply_path_hide_rules(&meta.name, &meta.hide_paths);
+    }
     let ret = load_module_result(path, args, None)?;
     check_result(
         &format!("Failed to load KPM module {}", path.display()),
@@ -667,6 +680,13 @@ fn read_kpm_meta(path: &Path) -> Result<KpmMeta> {
         author: kpm_info_value(&data, "author").unwrap_or_default(),
         description: kpm_info_value(&data, "description").unwrap_or_default(),
         has_ctl0: elf_section(&data, ".kpm.ctl0").is_some(),
+        hide_paths: kpm_info_value(&data, "hide_paths").map_or_else(Vec::new, |value| {
+            value
+                .split(|c: char| c.is_whitespace() || c == ',')
+                .filter(|path| !path.is_empty())
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        }),
     })
 }
 
@@ -928,6 +948,105 @@ fn restore_config(id: &str, text: Option<&str>) -> Result<()> {
     text.map_or_else(|| clear_config(id), |text| write_config(id, text))
 }
 
+/// Build a PathHide config with `paths` merged in, or `None` if nothing is new.
+///
+/// Modules declare `hide_paths=<path> [path...]` in `.kpm.info`.  ksud owns the
+/// config store, so the rule is applied here instead of asking the user to edit
+/// PathHide's JSON by hand.
+fn merged_path_hide_config(owner: &str, paths: &[String]) -> Result<Option<String>> {
+    if paths.is_empty() || owner == PATH_HIDE_ID {
+        return Ok(None);
+    }
+    let Ok(path_hide) = find_module(PATH_HIDE_ID) else {
+        log::info!(
+            "KPM: {owner} needs {PATH_HIDE_ID} for {} but it is not installed",
+            paths.join(" ")
+        );
+        return Ok(None);
+    };
+
+    // Import the config PathHide is using today on the first migration, so the
+    // existing rules survive.  A `config=` load argument wins over the legacy
+    // default, mirroring PathHide's own lookup order.
+    let text = read_config(PATH_HIDE_ID)?
+        .or_else(|| {
+            path_hide
+                .entry
+                .args
+                .split_whitespace()
+                .find_map(|arg| arg.strip_prefix("config="))
+                .filter(|path| path.starts_with('/'))
+                .and_then(|path| fs::read_to_string(path).ok())
+        })
+        .or_else(|| fs::read_to_string(PATH_HIDE_LEGACY_CONFIG).ok())
+        .unwrap_or_default();
+    let mut root: serde_json::Value = if text.trim().is_empty() {
+        serde_json::json!({})
+    } else {
+        serde_json::from_str(&text).with_context(|| format!("parse {PATH_HIDE_ID} config"))?
+    };
+    let object = root
+        .as_object_mut()
+        .ok_or_else(|| anyhow::anyhow!("{PATH_HIDE_ID} config is not a JSON object"))?;
+    let list = object
+        .entry("paths")
+        .or_insert_with(|| serde_json::Value::Array(Vec::new()))
+        .as_array_mut()
+        .ok_or_else(|| anyhow::anyhow!("{PATH_HIDE_ID} config paths is not an array"))?;
+
+    let mut added = Vec::new();
+    for path in paths {
+        if !path.starts_with('/')
+            || path.len() > 255
+            || path.as_str() == "/"
+            || path.chars().any(char::is_control)
+        {
+            log::warn!("KPM: {owner} declares an unusable hide path {path:?}");
+            continue;
+        }
+        let present = list.iter().any(|rule| {
+            rule.get("path").and_then(serde_json::Value::as_str) == Some(path.as_str())
+        });
+        if !present {
+            list.push(serde_json::json!({ "path": path }));
+            added.push(path.clone());
+        }
+    }
+    if added.is_empty() {
+        return Ok(None);
+    }
+
+    let mut data = serde_json::to_string_pretty(&root)?;
+    data.push('\n');
+    if data.len() > KPM_MAX_CONFIG {
+        bail!("{PATH_HIDE_ID} config would exceed {KPM_MAX_CONFIG} bytes");
+    }
+    log::info!("KPM: {owner} hands {} to {PATH_HIDE_ID}", added.join(" "));
+    Ok(Some(data))
+}
+
+/// Apply a module's declared hide paths to PathHide.
+fn apply_path_hide_rules(owner: &str, paths: &[String]) {
+    let text = match merged_path_hide_config(owner, paths) {
+        Ok(Some(text)) => text,
+        Ok(None) => return,
+        Err(error) => {
+            log::warn!("KPM: cannot extend {PATH_HIDE_ID} for {owner}: {error:#}");
+            return;
+        }
+    };
+
+    if loaded_names().contains(PATH_HIDE_ID) {
+        // Reuse the config-apply path: it reloads PathHide and restores the old
+        // config if the module fails to come back.
+        if let Err(error) = apply_config_text(PATH_HIDE_ID, &text, true) {
+            log::warn!("KPM: cannot apply {PATH_HIDE_ID} rules for {owner}: {error:#}");
+        }
+    } else if let Err(error) = write_config(PATH_HIDE_ID, &text) {
+        log::warn!("KPM: cannot store {PATH_HIDE_ID} rules for {owner}: {error:#}");
+    }
+}
+
 fn is_errno(error: &anyhow::Error, errno: i32) -> bool {
     error.chain().any(|cause| {
         cause
@@ -943,6 +1062,9 @@ fn load_entry(
     event: &str,
     strict: bool,
 ) -> Result<()> {
+    // A module can hand paths to PathHide (AdbHide -> /dev/socket/adbd).
+    apply_path_hide_rules(&module.entry.id, &module.meta.hide_paths);
+
     let mut args = module.entry.args.clone();
     if let Some(text) = config.filter(|text| !text.is_empty()) {
         if let Some(gid) = config_gid() {
@@ -1083,6 +1205,14 @@ pub fn boot_load_stage(stage: KpmBootStage) -> Result<()> {
             scan_installed()?
         }
     };
+    // Hand off declared paths before PathHide loads, so it does not need a
+    // mid-boot reload.
+    for module in &modules {
+        if module.entry.enabled {
+            apply_path_hide_rules(&module.entry.id, &module.meta.hide_paths);
+        }
+    }
+
     let mut failures = Vec::new();
     for module in modules {
         if !module.entry.enabled || module.entry.boot_stage != stage {
@@ -1128,8 +1258,12 @@ fn list_json() -> Result<()> {
         log::warn!("KPM: cannot determine host: {error:#}");
         "unknown"
     });
+    let installed: HashSet<String> = modules
+        .iter()
+        .map(|module| module.entry.id.clone())
+        .collect();
 
-    let mut values = Vec::with_capacity(modules.len());
+    let mut values = Vec::with_capacity(modules.len() + loaded.len());
     for module in modules {
         let cfg = config_path(&module.entry.id).ok();
         let has_config = cfg.as_ref().is_some_and(|path| path.is_file());
@@ -1142,6 +1276,7 @@ fn list_json() -> Result<()> {
             "name": &module.meta.name,
             "file": module.path.to_string_lossy(),
             "loaded": loaded.contains(&module.entry.id),
+            "installed": true,
             "enabled": module.entry.enabled,
             "hasAction": module.meta.has_ctl0,
             "bootStage": module.entry.boot_stage.as_str(),
@@ -1152,6 +1287,32 @@ fn list_json() -> Result<()> {
             "version": &module.meta.version,
             "author": &module.meta.author,
             "description": &module.meta.description,
+        }));
+    }
+
+    // A module loaded from an arbitrary path (the manager's test load, a manual
+    // `kpm load`) has no manifest entry; still report it so the UI does not
+    // pretend nothing is loaded.
+    for name in loaded
+        .iter()
+        .filter(|name| !installed.contains(name.as_str()))
+    {
+        values.push(serde_json::json!({
+            "id": name,
+            "name": name,
+            "file": "",
+            "loaded": true,
+            "installed": false,
+            "enabled": false,
+            "hasAction": true,
+            "bootStage": "post-fs-data",
+            "args": "",
+            "order": 1000,
+            "hasConfig": false,
+            "configSize": 0,
+            "version": "",
+            "author": "",
+            "description": "",
         }));
     }
 

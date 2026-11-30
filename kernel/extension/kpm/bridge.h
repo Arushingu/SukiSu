@@ -26,8 +26,10 @@
 #define SUKISU_KPM_ABI_VERSION 2
 #define SUKISU_KPM_PROBE 0
 #define SUKISU_KPM_OUTPUT_MAX 8192
-/* Kernel-only config op; keep in sync with patch/sukisu/supercall.h. */
-#define SUKISU_KPM_CONFIG 11
+/* Kernel-only config store op.  Named OP_ so it cannot collide with the
+ * userspace control code SUKISU_KPM_CONFIG (12) from uapi/extension.h;
+ * keep the value in sync with patch/sukisu/supercall.h. */
+#define SUKISU_KPM_OP_CONFIG 11
 
 long sukisu_kpm_bridge(unsigned long op, unsigned long a1, unsigned long a2,
                        unsigned long a3, unsigned long a4);

@@ -161,7 +161,7 @@ fun KpmMiuix(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding: D
                                 }
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(stringResource(R.string.kpm_modules_title), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = colorScheme.onSurface)
-                                    Text(if (state.hasLoaded) stringResource(R.string.kpm_loaded_count, state.moduleList.size)
+                                    Text(if (state.hasLoaded) stringResource(R.string.kpm_loaded_count, state.moduleList.count { it.loaded }, state.moduleList.size)
                                         else stringResource(R.string.kpm_overview_description), fontSize = 14.sp, color = colorScheme.onSurfaceVariantSummary)
                                 }
                             }
@@ -250,6 +250,7 @@ private fun KpmMiuixModule(module: KpmModule, busy: Boolean, actions: KpmActions
                     if (metadata.isNotBlank()) Text(metadata, fontSize = 13.sp, color = colorScheme.onSurfaceVariantSummary)
                     val status = listOfNotNull(
                         stringResource(R.string.kpm_status_loaded).takeIf { module.loaded },
+                        stringResource(R.string.kpm_status_not_installed).takeIf { !module.installed },
                         stringResource(R.string.kpm_status_autostart).takeIf { module.enabled },
                     ).joinToString(" · ")
                     if (status.isNotBlank()) Text(status, fontSize = 12.sp, color = colorScheme.primary)

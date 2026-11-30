@@ -191,6 +191,7 @@ class KpmRepositoryImpl : KpmRepository {
                         description = item.optString("description", ""),
                         args = item.optString("args", ""),
                         enabled = item.optBoolean("enabled", true),
+                        installed = item.optBoolean("installed", true),
                         loaded = item.optBoolean("loaded", false),
                         hasAction = item.optBoolean("hasAction", false),
                         bootStage = item.optString("bootStage", "post-fs-data"),

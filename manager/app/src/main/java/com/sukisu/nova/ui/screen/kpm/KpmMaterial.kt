@@ -180,7 +180,7 @@ fun KpmMaterial(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding
                             }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(stringResource(R.string.kpm_modules_title), style = MaterialTheme.typography.titleLarge)
-                                Text(if (state.hasLoaded) stringResource(R.string.kpm_loaded_count, state.moduleList.size)
+                                Text(if (state.hasLoaded) stringResource(R.string.kpm_loaded_count, state.moduleList.count { it.loaded }, state.moduleList.size)
                                     else stringResource(R.string.kpm_overview_description), style = MaterialTheme.typography.bodyMedium)
                             }
                         }
@@ -278,6 +278,7 @@ private fun KpmMaterialModule(module: KpmModule, busy: Boolean, actions: KpmActi
                     if (metadata.isNotBlank()) Text(metadata, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val status = listOfNotNull(
                         stringResource(R.string.kpm_status_loaded).takeIf { module.loaded },
+                        stringResource(R.string.kpm_status_not_installed).takeIf { !module.installed },
                         stringResource(R.string.kpm_status_autostart).takeIf { module.enabled },
                     ).joinToString(" · ")
                     if (status.isNotBlank()) {

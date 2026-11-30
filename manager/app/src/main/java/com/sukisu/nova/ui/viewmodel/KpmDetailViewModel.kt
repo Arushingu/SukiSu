@@ -138,6 +138,12 @@ class KpmDetailViewModel(
         _uiState.update { it.copy(finished = true) }
     }
 
+    fun unload() = runOperation {
+        val moduleId = boundModuleId ?: return@runOperation
+        repo.unloadModule(moduleId).getOrThrow()
+        _uiState.update { it.copy(finished = true) }
+    }
+
     private fun runOperation(block: suspend () -> Unit) {
         if (_uiState.value.isBusy) return
         _uiState.update { it.copy(isBusy = true, error = null, message = null) }

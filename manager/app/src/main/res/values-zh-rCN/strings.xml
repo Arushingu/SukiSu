@@ -572,7 +572,7 @@
     <string name="kpm_title">KPM</string>
     <string name="kpm_modules_title">内核模块</string>
     <string name="kpm_overview_description">管理当前内核中加载的模块</string>
-    <string name="kpm_loaded_count">已加载 %1$d 个模块</string>
+    <string name="kpm_loaded_count">已加载 %1$d · 共 %2$d 个模块</string>
     <string name="kpm_search">搜索内核模块</string>
     <string name="kpm_search_empty">没有匹配的内核模块</string>
     <string name="kpm_clear_search">清除搜索</string>
@@ -617,12 +617,16 @@
     <string name="invalid_file_type">文件类型不正确！请选择 .kpm 文件</string>
     <string name="confirm_uninstall_title_with_filename">卸载</string>
     <string name="confirm_uninstall_content">确定移除 %s？即使当前内核无法卸载，也会删除 /data/adb/kpm 中的启动副本；本次开机可能仍会保持加载，重启后彻底移除。</string>
+    <string name="confirm_unload_content">从内核卸载 %s？该模块未安装，不会删除任何文件。</string>
     <string name="kpm_uninstall_file_removed_reboot">已删除 /data/adb/kpm 中的启动副本；当前开机仍会保持加载，重启后彻底移除。</string>
     <string name="kpm_config">配置</string>
     <string name="kpm_status_loaded">已加载</string>
+    <string name="kpm_status_not_installed">未安装</string>
     <string name="kpm_status_autostart">自启动</string>
+    <string name="kpm_unloaded">已从内核卸载</string>
     <string name="kpm_detail_title">KPM 模块</string>
     <string name="kpm_detail_loaded">内核中已加载</string>
+    <string name="kpm_detail_transient">该模块只在本次开机加载，未安装到 /data/adb/kpm，重启后需要重新加载。</string>
     <string name="kpm_detail_not_loaded">未加载</string>
     <string name="kpm_detail_autostart">开机自启动</string>
     <string name="kpm_detail_autostart_summary">在所选启动阶段加载此模块</string>

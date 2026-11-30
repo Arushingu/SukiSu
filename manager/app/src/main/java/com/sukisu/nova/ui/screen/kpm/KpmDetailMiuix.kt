@@ -20,7 +20,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sukisu.nova.R
@@ -71,6 +70,7 @@ fun KpmDetailMiuix(navigator: Navigator, viewModel: KpmDetailViewModel, state: K
         }
 
         val module = state.module
+        val installed = module?.installed != false
         var argsDraft by remember(module?.args) { mutableStateOf(module?.args.orEmpty()) }
 
         LazyColumn(
@@ -97,6 +97,13 @@ fun KpmDetailMiuix(navigator: Navigator, viewModel: KpmDetailViewModel, state: K
                             fontSize = 12.sp,
                             color = colorScheme.primary,
                         )
+                        if (!installed) {
+                            Text(
+                                stringResource(R.string.kpm_detail_transient),
+                                fontSize = 12.sp,
+                                color = colorScheme.error,
+                            )
+                        }
                         module?.description?.takeIf { it.isNotBlank() }?.let {
                             Text(it, fontSize = 14.sp, color = colorScheme.onSurfaceVariantSummary)
                         }
@@ -104,7 +111,7 @@ fun KpmDetailMiuix(navigator: Navigator, viewModel: KpmDetailViewModel, state: K
                 }
             }
 
-            item(key = "autostart") {
+            if (installed) item(key = "autostart") {
                 AppCard(Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
@@ -138,7 +145,7 @@ fun KpmDetailMiuix(navigator: Navigator, viewModel: KpmDetailViewModel, state: K
                 }
             }
 
-            item(key = "args") {
+            if (installed) item(key = "args") {
                 AppCard(Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextField(
@@ -152,14 +159,14 @@ fun KpmDetailMiuix(navigator: Navigator, viewModel: KpmDetailViewModel, state: K
                         TextButton(
                             text = stringResource(R.string.kpm_detail_save_args),
                             onClick = { viewModel.setArgs(argsDraft) },
-                            enabled = module != null && !state.isBusy && argsDraft != module?.args,
+                            enabled = module != null && !state.isBusy && argsDraft != module.args,
                             colors = ButtonDefaults.textButtonColorsPrimary(),
                         )
                     }
                 }
             }
 
-            item(key = "config") {
+            if (installed) item(key = "config") {
                 AppCard(Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(stringResource(R.string.kpm_detail_config), fontSize = 18.sp)
@@ -225,12 +232,12 @@ fun KpmDetailMiuix(navigator: Navigator, viewModel: KpmDetailViewModel, state: K
                     TextButton(
                         text = stringResource(R.string.kpm_detail_reload),
                         onClick = viewModel::reload,
-                        enabled = !state.isBusy && module != null,
+                        enabled = !state.isBusy && module != null && installed,
                         colors = ButtonDefaults.textButtonColorsPrimary(),
                     )
                     TextButton(
                         text = stringResource(R.string.kpm_uninstall),
-                        onClick = viewModel::uninstall,
+                        onClick = { if (installed) viewModel.uninstall() else viewModel.unload() },
                         enabled = !state.isBusy && module != null,
                     )
                 }

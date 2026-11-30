@@ -575,7 +575,7 @@
     <string name="kpm_title">KPM</string>
     <string name="kpm_modules_title">Kernel modules</string>
     <string name="kpm_overview_description">Manage modules loaded into the running kernel</string>
-    <string name="kpm_loaded_count">%1$d loaded</string>
+    <string name="kpm_loaded_count">%1$d of %2$d modules loaded</string>
     <string name="kpm_search">Search kernel modules</string>
     <string name="kpm_search_empty">No matching kernel modules</string>
     <string name="kpm_clear_search">Clear search</string>
@@ -620,12 +620,16 @@
     <string name="invalid_file_type">Incorrect file type! Please select .kpm file</string>
     <string name="confirm_uninstall_title_with_filename">Uninstall</string>
     <string name="confirm_uninstall_content">Remove %s? Its boot copy under /data/adb/kpm will be deleted even if the running kernel cannot unload it; the current boot may keep the module until a reboot.</string>
+    <string name="confirm_unload_content">Unload %s from the kernel? It is not installed, so no files are deleted.</string>
     <string name="kpm_uninstall_file_removed_reboot">Boot copy deleted from /data/adb/kpm; the module is still loaded in this boot and will be gone after a reboot.</string>
     <string name="kpm_config">Configure</string>
     <string name="kpm_status_loaded">Loaded</string>
+    <string name="kpm_status_not_installed">Not installed</string>
     <string name="kpm_status_autostart">Autostart</string>
+    <string name="kpm_unloaded">Unloaded from the kernel</string>
     <string name="kpm_detail_title">KPM module</string>
     <string name="kpm_detail_loaded">Loaded in the kernel</string>
+    <string name="kpm_detail_transient">Loaded for this boot only. It is not installed under /data/adb/kpm and will be gone after a reboot.</string>
     <string name="kpm_detail_not_loaded">Not loaded</string>
     <string name="kpm_detail_autostart">Autostart at boot</string>
     <string name="kpm_detail_autostart_summary">Load this module at the selected boot stage</string>
