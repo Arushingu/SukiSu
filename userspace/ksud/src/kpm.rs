@@ -6,7 +6,7 @@
  * forwarded verbatim to kernel/extension/kpm.c::do_kpm().
  */
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     ffi::{CString, OsStr},
     fmt::Write as _,
     fs, io,
@@ -1026,13 +1026,43 @@ pub fn booted_load() -> Result<()> {
     boot_load_stage(KpmBootStage::PostFsData)
 }
 
+/// Records the module name the host actually registered, so later boots can
+/// tell whether it is loaded without assuming a name.  The name inside the ELF
+/// is unrelated to the file name, and implementations disagree on it.
+const HOST_NAME_FILE: &str = "host.name";
+
+/// Module names the host actually registered at a previous load.
+fn recorded_host_name() -> Option<String> {
+    let text = fs::read_to_string(Path::new(KPM_DIR).join(HOST_NAME_FILE)).ok()?;
+    let name = text.trim();
+    if name.is_empty() || !Path::new("/sys/module").join(name).exists() {
+        return None;
+    }
+    Some(name.to_owned())
+}
+
+/// Every module currently registered in /sys/module.
+fn loaded_module_names() -> BTreeSet<String> {
+    fs::read_dir("/sys/module").map_or_default(|entries| {
+        entries
+            .flatten()
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .collect()
+    })
+}
+
+/// Whether a KPM host answers right now, whatever its module is called.
+fn host_answers() -> bool {
+    read_text(ksu_uapi::SUKISU_KPM_VERSION, KPM_TEXT_BUF_SIZE, "probe").is_ok()
+}
+
 /// Load the standalone host (`kpm-<kmi>.ko`, or `kpm-custom.ko` on kernels
 /// without a GKI KMI) before any userspace `.kpm` module. The file is the
 /// persistence marker written by the manager; there is no post-fs-data.d
 /// shell hook.
 fn load_host_module() -> Result<()> {
-    if Path::new("/sys/module/kpm").exists() {
-        log::info!("KPM: host kpm.ko is already loaded");
+    if let Some(name) = recorded_host_name() {
+        log::info!("KPM: host module {name} is already loaded");
         return Ok(());
     }
 
@@ -1052,18 +1082,52 @@ fn load_host_module() -> Result<()> {
 
     log::info!("KPM: loading host kpm.ko {}", path.display());
     #[cfg(target_os = "android")]
-    crate::debug::load_module(&path, &[])
-        .with_context(|| format!("KPM: failed to insmod host kpm.ko {}", path.display()))?;
+    let before = loaded_module_names();
+    #[cfg(target_os = "android")]
+    if let Err(error) = crate::debug::load_module(&path, &[]) {
+        // A host loaded by an older build left no name record, so this insmod
+        // fails with EEXIST; a host that answers KPM means it is already there.
+        if host_answers() {
+            log::info!("KPM: a host already answers KPM; its module name is unknown");
+            return Ok(());
+        }
+        return Err(error)
+            .with_context(|| format!("KPM: failed to insmod host kpm.ko {}", path.display()));
+    }
     #[cfg(not(target_os = "android"))]
     bail!("KPM: host kpm.ko loading is only supported on Android");
 
-    if !Path::new("/sys/module/kpm").exists() {
-        bail!(
-            "KPM: {} loaded but /sys/module/kpm is still absent",
-            path.display()
-        );
+    #[cfg(target_os = "android")]
+    {
+        // `load_module` returning Ok means init_module returned 0, so the kernel
+        // did register the module.  The name lives in the ELF, not in the file
+        // name, so record whatever appeared instead of requiring a name.
+        let appeared: Vec<String> = loaded_module_names().difference(&before).cloned().collect();
+        match appeared.as_slice() {
+            [] => log::warn!(
+                "KPM: {} loaded, but /sys/module shows no new entry",
+                path.display()
+            ),
+            [name] => {
+                let record = Path::new(KPM_DIR).join(HOST_NAME_FILE);
+                fs::write(&record, name).with_context(|| {
+                    format!("KPM: cannot record the host name at {}", record.display())
+                })?;
+                log::info!("KPM: host module {name} loaded");
+            }
+            names => {
+                log::warn!(
+                    "KPM: several modules appeared while loading {}: {names:?}",
+                    path.display()
+                );
+                let record = Path::new(KPM_DIR).join(HOST_NAME_FILE);
+                fs::write(&record, &names[0]).with_context(|| {
+                    format!("KPM: cannot record the host name at {}", record.display())
+                })?;
+                log::info!("KPM: host module {} loaded", names[0]);
+            }
+        }
     }
-    log::info!("KPM: host kpm.ko loaded");
     Ok(())
 }
 

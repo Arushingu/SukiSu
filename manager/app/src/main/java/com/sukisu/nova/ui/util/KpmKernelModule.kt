@@ -19,6 +19,15 @@ private val KMI_PATTERN = Regex("""android\d+-\d+(?:\.\d+)*""")
 private const val KPM_CUSTOM_MODULE = "kpm-custom.ko"
 
 /**
+ * Where the loader records the module name the `.ko` actually registered.
+ *
+ * The name inside the ELF has nothing to do with the file name, and
+ * implementations disagree on it, so nothing here assumes one: the loader diffs
+ * /sys/module around the insmod and stores whatever appeared.
+ */
+private const val HOST_NAME_FILE = "$KPM_DIR/host.name"
+
+/**
  * Install/load the KPM host as a standalone kernel module (`ksud insmod`).
  *
  * `persist = true` writes the `.ko` to /data/adb/kpm; on the next boot ksud's
@@ -77,8 +86,15 @@ fun installKpmKernelModule(
         }
     }
 
-    fun isLoaded(): Boolean =
-        read("test -e /sys/module/kpm && echo loaded || true") == "loaded"
+    fun moduleNames(): Set<String> = read("ls /sys/module")
+        .lineSequence()
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .toSet()
+
+    /** Whether a KPM host answers right now, whatever its module is called. */
+    fun hostActive(ksud: String): Boolean =
+        runCatching { read("$ksud kpm version") }.getOrDefault("").isNotBlank()
 
     var cached: File? = null
     var remotePath: String? = null
@@ -103,7 +119,7 @@ fun installKpmKernelModule(
             onStdout("- No GKI KMI on this kernel; a bundled kpm.ko cannot be used")
         }
 
-        val loaded = isLoaded()
+        val loaded = hostActive(ksud)
         if (!persist && loaded) {
             onStdout("- kpm is already loaded; test load skipped")
             keep = true
@@ -170,12 +186,26 @@ fun installKpmKernelModule(
             onStdout("- kpm is already loaded; skipped ksud insmod")
         } else if (loadNow) {
             onStdout("- Loading kpm.ko with ksud insmod")
+            val before = moduleNames()
             val loadedNow = run("$ksud insmod ${remotePath.shellQuote()}")
-            if (loadedNow.code != 0) {
+            // The name lives in the ELF, not in the file name, so take whatever
+            // appeared in /sys/module instead of requiring one specific name.
+            val appeared = moduleNames() - before
+            if (appeared.isNotEmpty()) {
+                if (appeared.size > 1) {
+                    onStdout("- Modules that appeared while loading: ${appeared.joinToString(", ")}")
+                }
+                val hostName = appeared.first()
+                run("printf '%s' ${hostName.shellQuote()} > ${HOST_NAME_FILE.shellQuote()}")
+                onStdout("- Loaded host module: $hostName")
+            } else if (loadedNow.code == 0) {
+                onStdout("- Module is loaded, but /sys/module shows no new entry")
+            } else if (hostActive(ksud)) {
+                // A host loaded by an older build answers KPM already, so the
+                // "already exists" failure is harmless.
+                onStdout("- A host already answers KPM; the insmod error is harmless")
+            } else {
                 error("ksud insmod failed: ${loadedNow.errorText()}")
-            }
-            if (!isLoaded()) {
-                error("ksud insmod returned success but kpm is not present in /sys/module/kpm")
             }
         } else {
             onStdout("- Staged; ksud loads it on the next boot")
@@ -298,19 +328,27 @@ fun removeKpmKernelModule(
             }
         }
 
-        // Always attempt rmmod, even when /proc/modules does not list kpm.
-        // If it was absent the command is a harmless no-op; the authoritative
-        // result is the /proc/modules check afterwards.
-        onStdout("- Unloading kpm with rmmod")
-        run("/system/bin/rmmod kpm 2>/dev/null || true")
-        val stillLoaded =
-            read("grep -q '^kpm ' /proc/modules && echo loaded || true") == "loaded"
+        // The recorded name is whatever the .ko registered; nothing assumes a
+        // fixed name. A device that never recorded one keeps the host until the
+        // next reboot.
+        val recorded = read("cat ${HOST_NAME_FILE.shellQuote()} 2>/dev/null || true").trim()
+        onStdout("- Unloading the kpm host with rmmod")
+        if (recorded.isEmpty()) {
+            onStdout("- No recorded host module name; reboot to unload it")
+        } else {
+            run("/system/bin/rmmod ${recorded.shellQuote()} 2>/dev/null || true")
+        }
+        val stillLoaded = recorded.isNotEmpty() &&
+            read("test -d /sys/module/${recorded.shellQuote()} && echo loaded || true") == "loaded"
         if (stillLoaded) {
             error(
-                "KPM boot files were removed, but kpm.ko is still loaded because " +
+                "KPM boot files were removed, but the host module is still loaded because " +
                     "dependent KPM modules are busy. Reboot to finish removing it."
             )
         }
+        // Keep the record only while the host is still resident: it is what a
+        // later removal needs to rmmod the right module.
+        run("rm -f ${HOST_NAME_FILE.shellQuote()} 2>/dev/null || true")
         onStdout("- KPM kernel module unloaded; persisted KPM files removed")
         FlashResult(0, "", false)
     } catch (e: Exception) {

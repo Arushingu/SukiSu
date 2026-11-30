@@ -178,8 +178,10 @@ data class KmodUnmanagedItem(
 /**
  * Loaded modules that belong to SukiSU itself rather than to this page's
  * manifest. They get their own section so the unmanaged list stays clean.
+ * `KernelPatchModule` is the reference implementation's name for the KPM host,
+ * which is shipped as `kpm-<kmi>.ko` but registers under its project name.
  */
-private val KmodSelfModuleNames = setOf("kernelsu", "kpm")
+private val KmodSelfModuleNames = setOf("kernelsu", "kpm", "KernelPatchModule")
 
 @Immutable
 data class KmodSelfItem(
