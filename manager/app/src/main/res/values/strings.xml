@@ -594,6 +594,7 @@
     <string name="kpm_control_visual">Visual</string>
     <string name="kpm_control_raw">Raw args</string>
     <string name="kpm_control_select_command">Select a command to build its arguments.</string>
+    <string name="kpm_control_form">Usage form</string>
     <string name="kpm_control_preview">Argument preview</string>
     <string name="kpm_control_fixed">Fixed: %1$s</string>
     <string name="kpm_control_optional">Optional</string>

@@ -30,9 +30,12 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Error
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -104,9 +107,15 @@ internal fun KpmMaterialControlDialog(
     val canRun = !busy && !input.isExecuting && (showRaw || form?.compose() != null)
     // Prefer the command the module was saved with so opening the dialog does
     // not silently replace stored arguments with another command's defaults.
+    // `enable|disable` publishes one command name, so a stored `disable` is
+    // matched against the usage forms as well.
     val initialCommand = remember(commands, input.args) {
         val stored = kpmFirstArgumentToken(input.args)
-        commands.find { it.name == stored } ?: commands.firstOrNull()
+        commands.find { it.name == stored }
+            ?: commands.find { command ->
+                stored != null && parseKpmControlTemplate(command).variants.any { it.command == stored }
+            }
+            ?: commands.firstOrNull()
     }
     val switchMode: (Boolean) -> Unit = { toRaw ->
         if (toRaw && !rawMode) {
@@ -461,11 +470,38 @@ internal fun KpmMaterialControlDialog(
 
 @Composable
 private fun KpmMaterialVisualArgs(form: KpmControlFormState, enabled: Boolean) {
-    val literals = form.template.fields
+    val variants = form.template.variants
+    val literals = form.fields
         .filter { it.kind == KpmControlKind.LITERAL }
         .map { it.literal }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (literals.isNotEmpty()) {
+        if (variants.size > 1) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    stringResource(R.string.kpm_control_form),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    variants.forEachIndexed { index, variant ->
+                        FilterChip(
+                            selected = index == form.variantIndex,
+                            onClick = { form.selectVariant(index) },
+                            label = { Text(variant.label, fontFamily = FontFamily.Monospace) },
+                            shape = CircleShape,
+                            enabled = enabled,
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        if (literals.isNotEmpty() && variants.size == 1) {
             Text(
                 stringResource(R.string.kpm_control_fixed, literals.joinToString(" ")),
                 style = MaterialTheme.typography.bodySmall,
@@ -473,7 +509,7 @@ private fun KpmMaterialVisualArgs(form: KpmControlFormState, enabled: Boolean) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        form.template.fields.forEachIndexed { index, field ->
+        form.fields.forEachIndexed { index, field ->
             when (field.kind) {
                 KpmControlKind.LITERAL -> Unit
                 KpmControlKind.TEXT -> KpmMaterialFieldGate(form, index, field, enabled) {
@@ -813,4 +849,47 @@ private fun KpmMaterialCodeCard(
 private fun copyMaterialKpmText(context: Context, text: String) {
     val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
     clipboard.setPrimaryClip(ClipData.newPlainText("kpm", text))
+}
+
+/**
+ * Install-mode picker, shared by both shells. The Miuix page renders the same
+ * MD3E dialog and only wraps it in the Material palette, so both pages behave
+ * (and look) the same in light and dark.
+ */
+@Composable
+internal fun KpmInstallModeDialog(state: KpmUiState, actions: KpmActions) {
+    if (!state.showInstallModeDialog) return
+    AlertDialog(
+        onDismissRequest = actions.onDismissInstallDialog,
+        icon = { Icon(Icons.Rounded.Extension, null) },
+        title = { Text(stringResource(R.string.kpm_install_mode)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(state.tempModuleName.orEmpty(), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.kpm_load_description))
+                FilledTonalButton(
+                    onClick = { actions.onConfirmInstall(false) },
+                    enabled = !state.isBusy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.kpm_install_mode_load))
+                }
+                Text(stringResource(R.string.kpm_embed_description))
+                Button(
+                    onClick = { actions.onConfirmInstall(true) },
+                    enabled = !state.isBusy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.kpm_install_mode_embed))
+                }
+                if (state.isBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = actions.onDismissInstallDialog, enabled = !state.isBusy) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
 }

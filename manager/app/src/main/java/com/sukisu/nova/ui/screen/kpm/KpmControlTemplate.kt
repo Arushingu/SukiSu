@@ -2,16 +2,27 @@ package com.sukisu.nova.ui.screen.kpm
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 
 /**
  * A best-effort visual model of a KPM `ctl0` command.
  *
  * The host only publishes `name`, `usage` and `help` (see `.kpm.commands`), so the
- * usage string is parsed into a small template: placeholders become text/number
- * fields, `a|b|c` becomes a choice, `[--flag]` becomes a switch and `[<value>]`
- * becomes an optional field. Anything the parser does not understand stays as a
- * literal token, and the raw argument editor is always available as a fallback.
+ * usage string is parsed into a small set of templates:
+ *
+ *  - `a|b|c` between bare keywords becomes a choice, `[a|b]` an optional choice.
+ *  - alternatives that carry arguments (`add <uid>|del <uid>`) become separate
+ *    usage forms, picked with a chip row, so their fields never mix.
+ *  - `<a|b|c>` becomes a value choice, `<0..7>` a slider, `<num|pid|…>` a number
+ *    field and `[<value>]` an optional field.
+ *  - `<flag>` becomes a switch, `[--flag]` an optional switch and
+ *    `--flag <value>` a flag with its value.
+ *
+ * Anything the parser does not understand stays as a literal token, and the raw
+ * argument editor is always available as a fallback.
  */
 internal enum class KpmControlKind {
     LITERAL,
@@ -42,14 +53,29 @@ internal data class KpmFieldValue(
     val checked: Boolean = false,
 )
 
+/**
+ * One concrete way of writing a command. Usage strings such as
+ * `target all|none|add <uid>|del <uid>` describe several command shapes, and each
+ * shape needs its own field list: sharing one list would demand every alternative's
+ * arguments at once.
+ */
+@Immutable
+internal data class KpmControlVariant(
+    val fields: List<KpmControlField>,
+    val label: String,
+    /** Replaces the command name; `enable|disable` publishes one command name. */
+    val command: String? = null,
+)
+
 @Immutable
 internal data class KpmControlTemplate(
     val commandName: String,
-    val fields: List<KpmControlField>,
+    val variants: List<KpmControlVariant>,
 ) {
-    fun build(values: Map<Int, KpmFieldValue>): String? {
-        val tokens = mutableListOf(commandName)
-        fields.forEachIndexed { index, field ->
+    fun build(values: Map<Int, KpmFieldValue>, variantIndex: Int = 0): String? {
+        val variant = variants.getOrNull(variantIndex) ?: variants.firstOrNull() ?: return null
+        val tokens = mutableListOf(variant.command ?: commandName)
+        variant.fields.forEachIndexed { index, field ->
             val value = values[index] ?: KpmFieldValue()
             when (field.kind) {
                 KpmControlKind.LITERAL -> tokens += field.literal
@@ -102,313 +128,519 @@ internal data class KpmControlTemplate(
 }
 
 /**
- * Editor state for one [KpmControlTemplate]. Values are keyed by field index so
- * the UI can render fields in declaration order without carrying ids around.
+ * Editor state for one [KpmControlTemplate]. Values are keyed by field index and
+ * kept per usage form, so switching forms and coming back keeps what was typed.
  */
 @Stable
 internal class KpmControlFormState(
     val template: KpmControlTemplate,
     initialArgs: String,
 ) {
-    val values: Map<Int, KpmFieldValue>
-        field = mutableStateMapOf<Int, KpmFieldValue>()
+    private val variantValues = mutableListOf<MutableMap<Int, KpmFieldValue>>()
+
+    var variantIndex by mutableStateOf(0)
+        private set
+
+    val variant: KpmControlVariant
+        get() = template.variants[variantIndex.coerceIn(0, template.variants.lastIndex.coerceAtLeast(0))]
+
+    val fields: List<KpmControlField> get() = variant.fields
 
     init {
+        template.variants.forEach { variantValues.add(mutableStateMapOf<Int, KpmFieldValue>()) }
         load(initialArgs)
     }
 
-    fun value(index: Int): KpmFieldValue = values[index] ?: KpmFieldValue()
+    fun value(index: Int): KpmFieldValue =
+        variantValues.getOrNull(variantIndex)?.get(index) ?: KpmFieldValue()
 
     fun updateText(index: Int, text: String) {
-        values[index] = value(index).copy(text = text)
+        values()[index] = value(index).copy(text = text)
     }
 
     fun updateChoice(index: Int, choice: String) {
-        values[index] = value(index).copy(choice = choice)
+        values()[index] = value(index).copy(choice = choice)
     }
 
     fun updateChecked(index: Int, checked: Boolean) {
-        values[index] = value(index).copy(checked = checked)
+        values()[index] = value(index).copy(checked = checked)
     }
 
-    fun compose(): String? = template.build(values)
+    /** Switch to another usage form; its fields keep whatever was typed there. */
+    fun selectVariant(index: Int) {
+        if (index in template.variants.indices) variantIndex = index
+    }
 
-    /** Reset to defaults and apply the tokens from [args] where they match. */
+    fun compose(): String? = template.build(values(), variantIndex)
+
+    /** Reset every form and apply the tokens from [args] where they match. */
     fun load(args: String) {
-        reset()
-        val tokens = argumentTokens(args).toMutableList()
-        if (tokens.firstOrNull() == template.commandName) tokens.removeAt(0)
+        template.variants.indices.forEach { reset(it) }
+        val tokens = argumentTokens(args)
+        if (tokens.isEmpty()) {
+            variantIndex = 0
+            return
+        }
+        val head = tokens.firstOrNull()
+        val known = head == template.commandName || template.variants.any { it.command == head }
+        val body = if (known) tokens.drop(1) else tokens
 
-        // Flags can appear anywhere; pull them out before matching ordered values.
-        template.fields.forEachIndexed { index, field ->
-            when (field.kind) {
-                KpmControlKind.TOGGLE -> {
-                    val position = tokens.indexOf(field.flag)
-                    if (position >= 0) {
-                        values[index] = value(index).copy(checked = true)
-                        tokens.removeAt(position)
-                    }
-                }
-                KpmControlKind.FLAG_VALUE -> {
-                    val position = tokens.indexOf(field.flag)
-                    if (position < 0) return@forEachIndexed
-                    val next = tokens.getOrNull(position + 1)
-                    val hasValue = next != null &&
-                        (next.toIntOrNull() != null || !next.startsWith("-"))
-                    tokens.removeAt(position)
-                    if (hasValue) {
-                        tokens.removeAt(position)
-                        values[index] = value(index).copy(
-                            checked = true,
-                            text = next,
-                            choice = next,
-                        )
-                    } else {
-                        values[index] = value(index).copy(checked = true)
-                    }
-                }
-                else -> Unit
+        var best = 0
+        var bestScore = Int.MIN_VALUE
+        template.variants.forEachIndexed { index, variant ->
+            val score = (if (variant.command != null && variant.command == head) 8 else 0) +
+                walk(variant.fields, body, into = null)
+            if (score > bestScore) {
+                bestScore = score
+                best = index
             }
         }
-
-        var cursor = 0
-        template.fields.forEachIndexed { index, field ->
-            when (field.kind) {
-                KpmControlKind.LITERAL -> {
-                    if (tokens.getOrNull(cursor) == field.literal) cursor++
-                }
-                KpmControlKind.TEXT, KpmControlKind.NUMBER -> {
-                    val token = tokens.getOrNull(cursor) ?: return@forEachIndexed
-                    if (token.startsWith("-")) return@forEachIndexed
-                    cursor++
-                    values[index] = value(index).copy(checked = true, text = token)
-                }
-                KpmControlKind.CHOICE -> {
-                    val token = tokens.getOrNull(cursor) ?: return@forEachIndexed
-                    if (token.startsWith("-")) return@forEachIndexed
-                    cursor++
-                    values[index] = value(index).copy(checked = true, choice = token)
-                }
-                else -> Unit
-            }
-        }
+        variantIndex = best
+        walk(template.variants[best].fields, body, into = variantValues[best])
     }
 
-    private fun reset() {
-        values.clear()
-        template.fields.forEachIndexed { index, field ->
-            values[index] = when (field.kind) {
+    private fun values(): MutableMap<Int, KpmFieldValue> = variantValues[variantIndex]
+
+    private fun reset(index: Int) {
+        val map = variantValues[index]
+        map.clear()
+        template.variants[index].fields.forEachIndexed { fieldIndex, field ->
+            map[fieldIndex] = when (field.kind) {
                 KpmControlKind.CHOICE -> KpmFieldValue(
                     choice = field.options.firstOrNull().orEmpty(),
                     checked = !field.optional,
                 )
                 KpmControlKind.NUMBER -> KpmFieldValue(
-                    text = field.range?.first?.toString().orEmpty(),
+                    text = field.range?.first?.toString() ?: if (field.optional) "0" else "",
                     checked = !field.optional,
                 )
-                KpmControlKind.FLAG_VALUE -> KpmFieldValue(
-                    text = field.range?.first?.toString().orEmpty(),
-                    choice = field.options.firstOrNull().orEmpty(),
-                    checked = !field.optional,
-                )
+                KpmControlKind.TOGGLE -> KpmFieldValue(checked = false)
                 else -> KpmFieldValue(checked = !field.optional)
             }
         }
     }
+
+    /**
+     * Walk [fields] against [tokens]. Returns a match score (literals and known
+     * choices score higher than free values) and, when [into] is not null, the
+     * parsed values. Used both to pick the usage form of stored arguments and to
+     * fill the form from them.
+     */
+    private fun walk(
+        fields: List<KpmControlField>,
+        tokens: List<String>,
+        into: MutableMap<Int, KpmFieldValue>?,
+    ): Int {
+        var cursor = 0
+        var score = 0
+        fields.forEachIndexed { index, field ->
+            fun put(value: KpmFieldValue) {
+                into?.put(index, value)
+            }
+            when (field.kind) {
+                KpmControlKind.LITERAL -> {
+                    if (tokens.getOrNull(cursor) == field.literal) {
+                        cursor++
+                        score += 2
+                    }
+                }
+                KpmControlKind.TOGGLE -> {
+                    if (tokens.getOrNull(cursor) == field.flag) {
+                        cursor++
+                        score += 2
+                        put(KpmFieldValue(checked = true))
+                    }
+                }
+                KpmControlKind.FLAG_VALUE -> {
+                    if (tokens.getOrNull(cursor) == field.flag) {
+                        cursor++
+                        score += 2
+                        val next = tokens.getOrNull(cursor)
+                        if (next != null && !next.startsWith("-")) {
+                            cursor++
+                            score++
+                            put(KpmFieldValue(text = next, choice = next, checked = true))
+                        } else {
+                            put(KpmFieldValue(checked = true))
+                        }
+                    }
+                }
+                KpmControlKind.TEXT, KpmControlKind.NUMBER -> {
+                    val next = tokens.getOrNull(cursor)
+                    if (next != null && !next.startsWith("-")) {
+                        cursor++
+                        score++
+                        put(KpmFieldValue(text = next, checked = true))
+                    }
+                }
+                KpmControlKind.CHOICE -> {
+                    val next = tokens.getOrNull(cursor)
+                    if (next != null && !next.startsWith("-")) {
+                        cursor++
+                        if (field.options.isEmpty() || next in field.options) score++
+                        put(KpmFieldValue(choice = next, checked = true))
+                    }
+                }
+            }
+        }
+        return score
+    }
 }
 
-private val usageTokenRegex =
-    Regex("\\[[^]]*]|<[^>]*>|\"[^\"]*\"|'[^']*'|\\S+")
-private val argumentTokenRegex = Regex("\"[^\"]*\"|'[^']*'|\\S+")
+// ---------------------------------------------------------------------------
+// Usage parsing
+// ---------------------------------------------------------------------------
 
+/** Raw item of a usage string; `[...]` keeps its own branch list. */
+private sealed interface UsageToken {
+    data class Word(val text: String) : UsageToken
+    data class Value(val content: String) : UsageToken
+    data class Optional(val branches: List<List<UsageToken>>) : UsageToken
+
+    /** A run of keyword alternatives (`on|off`) that must stay side by side. */
+    data class Choices(val options: List<String>) : UsageToken
+    data object Pipe : UsageToken
+}
+
+private const val MAX_VARIANTS = 32
+
+private val usageArgumentRegex = Regex("\"[^\"]*\"|'[^']*'|\\S+")
 private val numericRangeRegex = Regex("^(-?\\d+)\\s*(?:\\.\\.|-|~)\\s*(-?\\d+)$")
+
 private val numericWords = setOf(
     "num", "count", "size", "len", "length", "level", "port", "pid", "uid", "gid",
     "ms", "timeout", "delay", "second", "seconds", "minute", "minutes", "byte",
-    "bytes", "index", "id", "slot", "cpu", "step", "retry", "retries",
+    "bytes", "index", "id", "idx", "offset", "pos", "slot", "cpu", "step", "retry",
+    "retries", "fd", "seq", "depth", "gen", "generation", "errno", "signal", "sig", "code",
+)
+
+/**
+ * Words that look like a value even though nothing marks them as one. Only used
+ * for a bare word inside `[ ... ]`, where `[offset]` is a value while `[reset]`
+ * is a keyword switch.
+ */
+private val valueWords = setOf(
+    "path", "json", "file", "dir", "name", "key", "value", "val", "text", "url", "host",
+    "msg", "message", "arg", "args", "pattern", "expr", "reason", "caller", "target",
+    "default", "pkg", "package", "data", "buf", "str", "string", "cmd", "command",
 )
 
 internal fun parseKpmControlTemplate(command: KpmCommand): KpmControlTemplate {
     val usage = command.usage.ifBlank { command.name }.trim()
-    val tokens = usageTokenRegex.findAll(usage).map { it.value }.toList()
-    val first = tokens.firstOrNull()
-    val firstIsCommand = first != null &&
-        !first.startsWith("<") && !first.startsWith("[") && !first.startsWith("-")
-    val commandName = if (firstIsCommand) unquote(first) else command.name
-    val remaining = if (firstIsCommand) tokens.drop(1) else tokens
+    val items = scanUsage(usage, 0, null).first
+    val first = items.firstOrNull()
+    val commandName = (first as? UsageToken.Word)?.text ?: command.name
+    val topBranches = splitBranches(items)
+
+    // `enable|disable`: the alternatives are command names, not arguments, and the
+    // catalog only lists the first one. Keep them as separate forms.
+    if (topBranches.size > 1 && topBranches.all { it.singleOrNull() is UsageToken.Word }) {
+        val variants = topBranches.map { branch ->
+            val word = (branch.single() as UsageToken.Word).text
+            KpmControlVariant(fields = emptyList(), label = word, command = word)
+        }
+        return KpmControlTemplate(command.name, variants)
+    }
+
+    // The command token repeats inside later alternatives (`uid … | uid set …`);
+    // drop it once so it is not emitted twice.
+    val commandToken = UsageToken.Word(commandName)
+    var body = if (first is UsageToken.Word) items.drop(1) else items
+    var branches = splitBranches(body).map { branch ->
+        if (branch.firstOrNull() == commandToken) branch.drop(1) else branch
+    }.filter { it.isNotEmpty() }
+    branches = mergeTrailingKeywords(branches)
+
+    val fieldLists: List<List<KpmControlField>> = when {
+        branches.isEmpty() -> listOf(emptyList())
+        branches.size == 1 -> expandSequence(branches.single())
+        branches.all { it.singleOrNull() is UsageToken.Word } ->
+            listOf(listOf(choiceField(branches.map { (it.single() as UsageToken.Word).text }, optional = false)))
+        else -> branches.flatMap { expandSequence(it) }
+    }
+
+    val variants = fieldLists.take(MAX_VARIANTS).map { fields ->
+        KpmControlVariant(fields = mergeFlagValues(fields), label = variantLabel(commandName, fields))
+    }
     return KpmControlTemplate(
         commandName = commandName,
-        fields = parseTemplateTokens(remaining, optionalContext = false),
+        variants = variants.ifEmpty { listOf(KpmControlVariant(emptyList(), commandName)) },
     )
 }
 
-private fun parseTemplateTokens(
-    tokens: List<String>,
-    optionalContext: Boolean,
-): List<KpmControlField> {
-    val fields = mutableListOf<KpmControlField>()
-    var index = 0
-    while (index < tokens.size) {
-        val raw = tokens[index]
-        if (raw.startsWith("[") && raw.endsWith("]")) {
-            val inner = raw.substring(1, raw.length - 1).trim()
-            if (inner.isNotEmpty()) {
-                val innerTokens = usageTokenRegex.findAll(inner).map { it.value }.toList()
-                fields += parseTemplateTokens(innerTokens, optionalContext = true)
-            }
-            index++
-            continue
+/**
+ * Read a usage string into tokens. `|` separates alternatives at this level, but
+ * inside `< ... >` it separates values and stays part of the placeholder.
+ */
+private fun scanUsage(text: String, start: Int, terminator: Char?): Pair<List<UsageToken>, Int> {
+    val items = mutableListOf<UsageToken>()
+    val buffer = StringBuilder()
+
+    fun flush() {
+        if (buffer.isNotEmpty()) {
+            items += UsageToken.Word(buffer.toString())
+            buffer.clear()
         }
-        if (raw.startsWith("-")) {
-            val equals = raw.indexOf('=')
-            if (equals > 0) {
-                val valuePart = raw.substring(equals + 1)
-                if (valuePart.startsWith("<") && valuePart.endsWith(">")) {
-                    fields += flagValueField(
-                        flag = raw.substring(0, equals),
-                        valueToken = valuePart,
-                        optional = optionalContext,
-                    )
+    }
+
+    var index = start
+    while (index < text.length) {
+        val char = text[index]
+        when {
+            terminator != null && char == terminator -> {
+                flush()
+                return items to (index + 1)
+            }
+            char == '[' -> {
+                flush()
+                val (inner, next) = scanUsage(text, index + 1, ']')
+                items += UsageToken.Optional(splitBranches(inner))
+                index = next
+            }
+            char == '<' -> {
+                flush()
+                val (inner, next) = scanUsage(text, index + 1, '>')
+                val content = inner.filterIsInstance<UsageToken.Word>().joinToString(" ") { it.text }
+                items += UsageToken.Value(content)
+                index = next
+            }
+            char == '>' -> index++
+            char == '|' -> {
+                if (terminator == '>') {
+                    buffer.append(char)
                 } else {
-                    // `--key=literal` is a fixed token; inside an optional group
-                    // it becomes a switch that appends the whole token.
-                    fields += if (optionalContext) {
-                        KpmControlField(
-                            kind = KpmControlKind.TOGGLE,
-                            label = raw.trimStart('-'),
-                            flag = raw,
-                            optional = true,
-                        )
-                    } else {
-                        KpmControlField(kind = KpmControlKind.LITERAL, literal = raw)
-                    }
+                    flush()
+                    items += UsageToken.Pipe
                 }
                 index++
-                continue
             }
-            val next = tokens.getOrNull(index + 1)
-            val nextInner = next?.let(::unwrapOptional)
-            if (nextInner != null && nextInner.startsWith("<") && nextInner.endsWith(">")) {
-                fields += flagValueField(raw, nextInner, optionalContext)
-                index += 2
-                continue
+            char.isWhitespace() -> {
+                flush()
+                index++
             }
-            fields += if (optionalContext) {
-                KpmControlField(
-                    kind = KpmControlKind.TOGGLE,
-                    label = raw.trimStart('-'),
-                    flag = raw,
-                    optional = true,
-                )
-            } else {
-                KpmControlField(kind = KpmControlKind.LITERAL, literal = raw)
+            else -> {
+                buffer.append(char)
+                index++
             }
-            index++
-            continue
         }
-        if (raw.startsWith("<") && raw.endsWith(">")) {
-            fields += placeholderField(raw, optionalContext, flag = null)
-            index++
-            continue
-        }
-        val literal = unquote(raw)
-        fields += if (optionalContext) {
-            // A bare word inside `[ ... ]` is an optional literal such as
-            // `[all]`; model it as a switch that appends the word.
-            KpmControlField(
-                kind = KpmControlKind.TOGGLE,
-                label = literal,
-                flag = literal,
-                optional = true,
-            )
-        } else {
-            KpmControlField(kind = KpmControlKind.LITERAL, literal = literal)
-        }
-        index++
     }
-    return fields
+    flush()
+    return items to index
 }
 
-private fun placeholderField(
-    token: String,
-    optional: Boolean,
-    flag: String?,
-): KpmControlField {
-    val content = token.removeSurrounding("<", ">").trim()
-    val options = choiceOptions(content)
-    val (numeric, range) = numericInfo(content)
-    if (flag != null) {
+private fun splitBranches(items: List<UsageToken>): List<List<UsageToken>> {
+    if (items.isEmpty()) return emptyList()
+    val branches = mutableListOf<MutableList<UsageToken>>()
+    branches.add(mutableListOf())
+    items.forEach { item ->
+        if (item is UsageToken.Pipe) {
+            branches.add(mutableListOf())
+        } else {
+            branches.last().add(item)
+        }
+    }
+    return branches.filter { it.isNotEmpty() }
+}
+
+/**
+ * Fold `log on|off` into `log (on|off)`: the trailing keywords describe one slot,
+ * not two whole commands. Without this the second alternative would lose the
+ * shared prefix (`syscall <family> off`).
+ */
+private fun mergeTrailingKeywords(branches: List<List<UsageToken>>): List<List<UsageToken>> {
+    if (branches.size < 2) return branches
+    val merged = mutableListOf<List<UsageToken>>()
+    var index = 0
+    while (index < branches.size) {
+        var current = branches[index]
+        while (true) {
+            val last = current.lastOrNull() as? UsageToken.Word ?: break
+            if (current.size < 2 || last.text.startsWith("-")) break
+            val options = mutableListOf(last.text)
+            var next = index + 1
+            while (next < branches.size) {
+                val word = branches[next].singleOrNull() as? UsageToken.Word ?: break
+                if (word.text.startsWith("-")) break
+                options += word.text
+                next++
+            }
+            if (options.size < 2) break
+            current = current.dropLast(1) + UsageToken.Choices(options)
+            index = next - 1
+        }
+        merged += current
+        index++
+    }
+    return merged
+}
+
+/** Expand one alternative into every field list it can produce. */
+private fun expandSequence(items: List<UsageToken>): List<List<KpmControlField>> {
+    var results: List<List<KpmControlField>> = listOf(emptyList())
+    items.forEach { item ->
+        when (item) {
+            is UsageToken.Word -> results = results.map { it + literalField(item.text) }
+            is UsageToken.Value -> results = results.map { it + valueField(item.content) }
+            is UsageToken.Choices -> results = results.map { it + choiceField(item.options, optional = false) }
+            is UsageToken.Optional -> {
+                val simple = optionalFields(item.branches)
+                if (simple != null) {
+                    results = results.map { it + simple }
+                } else {
+                    val alternatives = expandAlternatives(item.branches) + listOf(emptyList())
+                    results = results.flatMap { prefix -> alternatives.map { prefix + it } }
+                }
+            }
+            UsageToken.Pipe -> Unit
+        }
+    }
+    return results
+}
+
+private fun expandAlternatives(branches: List<List<UsageToken>>): List<List<KpmControlField>> {
+    val merged = mergeTrailingKeywords(branches)
+    return when {
+        merged.isEmpty() -> listOf(emptyList())
+        merged.size == 1 -> expandSequence(merged.single())
+        merged.all { it.singleOrNull() is UsageToken.Word } ->
+            listOf(listOf(choiceField(merged.map { (it.single() as UsageToken.Word).text }, optional = false)))
+        else -> merged.flatMap { expandSequence(it) }
+    }
+}
+
+/** Collapse a `[ ... ]` group that is a single switch or a keyword choice. */
+private fun optionalFields(branches: List<List<UsageToken>>): List<KpmControlField>? {
+    if (branches.isEmpty()) return null
+    if (branches.size == 1) {
+        val branch = branches.single()
+        val item = branch.singleOrNull() ?: return null
+        return when (item) {
+            is UsageToken.Word -> when {
+                item.text.startsWith("-") -> listOf(toggleField(item.text, optional = true))
+                isValueWord(item.text) -> listOf(valueField(item.text, optional = true))
+                else -> listOf(toggleField(item.text, optional = true))
+            }
+            is UsageToken.Value -> listOf(valueField(item.content, optional = true))
+            else -> null
+        }
+    }
+    if (branches.all { it.singleOrNull() is UsageToken.Word }) {
+        val options = branches.map { (it.single() as UsageToken.Word).text }
+        return listOf(choiceField(options, optional = true))
+    }
+    return null
+}
+
+private fun literalField(text: String): KpmControlField =
+    KpmControlField(kind = KpmControlKind.LITERAL, literal = text)
+
+/**
+ * Pair a required `--flag` with the value that follows it, so the visual form
+ * shows one row (`--flag` + a field) instead of a fixed token plus a loose box.
+ */
+private fun mergeFlagValues(fields: List<KpmControlField>): List<KpmControlField> {
+    if (fields.none { it.kind == KpmControlKind.LITERAL && it.literal.startsWith("-") }) return fields
+    val merged = mutableListOf<KpmControlField>()
+    var index = 0
+    while (index < fields.size) {
+        val literal = fields[index]
+        val value = fields.getOrNull(index + 1)
+        val pairsWithValue = value != null && !value.optional && value.kind in FLAG_VALUE_KINDS
+        if (literal.kind == KpmControlKind.LITERAL && literal.literal.startsWith("-") &&
+            !literal.literal.contains('=') && pairsWithValue
+        ) {
+            merged += value.copy(
+                kind = KpmControlKind.FLAG_VALUE,
+                flag = literal.literal,
+                label = literal.literal.trimStart('-'),
+                optional = false,
+            )
+            index += 2
+        } else {
+            merged += literal
+            index++
+        }
+    }
+    return merged
+}
+
+private val FLAG_VALUE_KINDS = setOf(KpmControlKind.TEXT, KpmControlKind.NUMBER, KpmControlKind.CHOICE)
+
+private fun toggleField(flag: String, optional: Boolean): KpmControlField =
+    KpmControlField(
+        kind = KpmControlKind.TOGGLE,
+        label = flag.trimStart('-'),
+        flag = flag,
+        optional = optional,
+    )
+
+private fun choiceField(options: List<String>, optional: Boolean): KpmControlField =
+    KpmControlField(
+        kind = KpmControlKind.CHOICE,
+        label = options.joinToString("/"),
+        optional = optional,
+        options = options,
+        valueLabel = options.joinToString("|"),
+    )
+
+private fun valueField(content: String, optional: Boolean = false): KpmControlField {
+    val text = content.trim()
+    val options = text.split('|').map { it.trim() }.filter { it.isNotEmpty() }
+    if (options.size >= 2) {
         return KpmControlField(
-            kind = KpmControlKind.FLAG_VALUE,
-            label = flag.trimStart('-'),
-            flag = flag,
+            kind = KpmControlKind.CHOICE,
+            label = options.joinToString("/"),
+            optional = optional,
+            options = options,
+            valueLabel = text,
+        )
+    }
+    numericInfo(text)?.let { (numeric, range) ->
+        return KpmControlField(
+            kind = KpmControlKind.NUMBER,
+            label = text,
             optional = optional,
             numeric = numeric,
             range = range,
-            options = options.orEmpty(),
-            valueLabel = content,
+            valueLabel = text,
         )
     }
-    return when {
-        options != null -> KpmControlField(
-            kind = KpmControlKind.CHOICE,
-            label = content.replace('|', '/'),
-            optional = optional,
-            options = options,
-            valueLabel = content,
-        )
-        numeric -> KpmControlField(
-            kind = KpmControlKind.NUMBER,
-            label = content,
-            optional = optional,
-            numeric = true,
-            range = range,
-            valueLabel = content,
-        )
-        else -> KpmControlField(
-            kind = KpmControlKind.TEXT,
-            label = content,
-            optional = optional,
-            valueLabel = content,
-        )
-    }
+    return KpmControlField(
+        kind = KpmControlKind.TEXT,
+        label = text,
+        optional = optional,
+        valueLabel = text,
+    )
 }
 
-private fun flagValueField(flag: String, valueToken: String, optional: Boolean): KpmControlField {
-    val token = if (valueToken.startsWith("<") && valueToken.endsWith(">")) {
-        valueToken
-    } else {
-        "<$valueToken>"
-    }
-    return placeholderField(token, optional, flag)
-}
-
-private fun choiceOptions(content: String): List<String>? {
-    if (!content.contains('|')) return null
-    val options = content.split('|').map { it.trim() }.filter { it.isNotEmpty() }
-    return options.takeIf { it.size >= 2 }
-}
-
-private fun numericInfo(content: String): Pair<Boolean, IntRange?> {
+/**
+ * `0..7` becomes a slider range, a numeric placeholder becomes a plain number
+ * field. Returns null when the placeholder holds free-form text.
+ */
+private fun numericInfo(content: String): Pair<Boolean, IntRange?>? {
+    if (content.isEmpty()) return null
     numericRangeRegex.matchEntire(content)?.let { match ->
         val start = match.groupValues[1].toIntOrNull()
         val end = match.groupValues[2].toIntOrNull()
         if (start != null && end != null && start <= end) return true to (start..end)
+        return null
     }
-    if (content.isNotEmpty() && content.toIntOrNull() != null) return true to null
-    val numeric = content.lowercase()
-        .split('-', '_', ' ')
-        .any { it in numericWords }
-    return numeric to null
+    if (content.endsWith("...")) return null
+    return if (content.lowercase() in numericWords) true to null else null
 }
 
-private fun unwrapOptional(token: String): String {
-    if (!token.startsWith("[") || !token.endsWith("]")) return token
-    return token.substring(1, token.length - 1)
+private fun isValueWord(word: String): Boolean {
+    val lower = word.lowercase()
+    return lower in numericWords || lower in valueWords || word.endsWith("...")
+}
+
+private fun variantLabel(commandName: String, fields: List<KpmControlField>): String {
+    val literals = fields.filter { it.kind == KpmControlKind.LITERAL }.map { it.literal }
+    return (listOf(commandName) + literals).joinToString(" ")
 }
 
 private fun argumentTokens(value: String): List<String> =
-    argumentTokenRegex.findAll(value).map { unquote(it.value) }.toList()
+    usageArgumentRegex.findAll(value).map { unquote(it.value) }.toList()
 
 /**
  * First token of an argument string, used to line the visual command picker up

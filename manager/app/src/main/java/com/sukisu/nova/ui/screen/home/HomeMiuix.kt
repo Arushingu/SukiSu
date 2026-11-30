@@ -714,7 +714,7 @@ private fun StatsRow(
                 modifier = Modifier.weight(1f),
                 colors = backgroundAwareCardColors(),
                 onClick = onClick,
-                showIndication = onClick != null,
+                showIndication = true,
                 pressFeedbackType = PressFeedbackType.Sink
             ) {
                 Column(

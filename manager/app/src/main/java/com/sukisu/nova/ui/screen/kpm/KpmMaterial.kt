@@ -31,8 +31,6 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Terminal
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -310,26 +308,6 @@ private fun KpmMaterialModule(module: KpmViewModel.ModuleInfo, busy: Boolean, ac
 
 @Composable
 private fun KpmMaterialDialogs(state: KpmUiState, actions: KpmActions) {
-    if (state.showInstallModeDialog) AlertDialog(
-        onDismissRequest = actions.onDismissInstallDialog,
-        icon = { Icon(Icons.Rounded.Extension, null) },
-        title = { Text(stringResource(R.string.kpm_install_mode)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(state.tempModuleName.orEmpty(), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.kpm_load_description))
-                FilledTonalButton(onClick = { actions.onConfirmInstall(false) }, enabled = !state.isBusy, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.kpm_install_mode_load))
-                }
-                Text(stringResource(R.string.kpm_embed_description))
-                Button(onClick = { actions.onConfirmInstall(true) }, enabled = !state.isBusy, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.kpm_install_mode_embed))
-                }
-                if (state.isBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = actions.onDismissInstallDialog, enabled = !state.isBusy) { Text(stringResource(R.string.cancel)) } }
-    )
+    KpmInstallModeDialog(state, actions)
     KpmMaterialControlDialog(state.inputDialogState, state.isBusy, actions)
 }

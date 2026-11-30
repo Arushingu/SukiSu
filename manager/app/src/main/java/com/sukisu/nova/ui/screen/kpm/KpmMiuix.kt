@@ -62,6 +62,7 @@ import com.sukisu.nova.ui.component.miuix.AppScaffold
 import com.sukisu.nova.ui.component.miuix.TopAppBar
 import com.sukisu.nova.ui.theme.LocalBackgroundImagePath
 import com.sukisu.nova.ui.theme.LocalEnableBlur
+import com.sukisu.nova.ui.theme.MaterialExpressivePalette
 import com.sukisu.nova.ui.util.BlurredBar
 import com.sukisu.nova.ui.util.CustomTextKey
 import com.sukisu.nova.ui.util.customText
@@ -81,7 +82,6 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -268,22 +268,12 @@ private fun KpmMiuixModule(module: KpmViewModel.ModuleInfo, busy: Boolean, actio
 
 @Composable
 private fun KpmMiuixDialogs(state: KpmUiState, actions: KpmActions) {
-    if (state.showInstallModeDialog) OverlayDialog(
-        show = true, title = stringResource(R.string.kpm_install_mode), onDismissRequest = actions.onDismissInstallDialog,
-        content = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(state.tempModuleName.orEmpty(), fontWeight = FontWeight.SemiBold, color = colorScheme.onSurface)
-                Text(stringResource(R.string.kpm_load_description), color = colorScheme.onSurfaceVariantSummary)
-                TextButton(text = stringResource(R.string.kpm_install_mode_load), onClick = { actions.onConfirmInstall(false) },
-                    enabled = !state.isBusy, modifier = Modifier.fillMaxWidth())
-                Text(stringResource(R.string.kpm_embed_description), color = colorScheme.onSurfaceVariantSummary)
-                TextButton(text = stringResource(R.string.kpm_install_mode_embed), onClick = { actions.onConfirmInstall(true) },
-                    enabled = !state.isBusy, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.textButtonColorsPrimary())
-                if (state.isBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                TextButton(text = stringResource(R.string.cancel), onClick = actions.onDismissInstallDialog,
-                    enabled = !state.isBusy, modifier = Modifier.fillMaxWidth())
-            }
-        }
-    )
-    KpmMiuixControlDialog(state.inputDialogState, state.isBusy, actions)
+    if (!state.showInstallModeDialog && !state.inputDialogState.visible) return
+    // Both KPM dialogs stay MD3E on the Miuix shell: one dialog implementation
+    // shared with the Material page, and a palette that follows the manager's
+    // light/dark, AMOLED and key-colour settings.
+    MaterialExpressivePalette {
+        KpmInstallModeDialog(state, actions)
+        KpmMaterialControlDialog(state.inputDialogState, state.isBusy, actions)
+    }
 }

@@ -591,6 +591,7 @@
     <string name="kpm_control_visual">可视化</string>
     <string name="kpm_control_raw">原始参数</string>
     <string name="kpm_control_select_command">选择命令后可可视化填写参数。</string>
+    <string name="kpm_control_form">命令形式</string>
     <string name="kpm_control_preview">参数预览</string>
     <string name="kpm_control_fixed">固定：%1$s</string>
     <string name="kpm_control_optional">可选</string>
