@@ -3,6 +3,7 @@
  * The public extension ioctl and ksu_kpm_cmd layout are unchanged.
  */
 #include <linux/errno.h>
+#include <linux/mm.h>
 #include <linux/slab.h>
 #include <linux/string.h>
 #include <linux/uaccess.h>
@@ -20,6 +21,8 @@
 #define KPM_EVENT_LEN 64
 /* Legacy INFO has no capacity argument. Existing ksud allocates 256 bytes. */
 #define KPM_INFO_LEN 256
+/* Keep in sync with kpm-lkm/kpm_cfg.h and kernel/patch/include/kpm_cfg.h. */
+#define KPM_CONFIG_MAX (64 * 1024)
 
 long __nocfi sukisu_kpm_bridge(unsigned long op, unsigned long a1, unsigned long a2,
                               unsigned long a3, unsigned long a4)
@@ -148,8 +151,7 @@ static int handle_kpm_commands(const struct ksu_kpm_cmd *cmd)
 }
 
 static int handle_kpm_control_out(const struct ksu_kpm_cmd *cmd)
-{
-    struct ksu_kpm_control_out_cmd ctl;
+{    struct ksu_kpm_control_out_cmd ctl;
     char *name, *args;
     long rc;
     size_t outlen;
@@ -174,6 +176,64 @@ static int handle_kpm_control_out(const struct ksu_kpm_cmd *cmd)
     return rc;
 }
 
+static int handle_kpm_config(const struct ksu_kpm_cmd *cmd)
+{
+    struct ksu_kpm_config_cmd cfg;
+    char *name = NULL;
+    char *data = NULL;
+    long rc;
+
+    if (!cmd->arg1) return -EINVAL;
+    if (copy_from_user(&cfg, u64_to_user_ptr(cmd->arg1), sizeof(cfg))) return -EFAULT;
+    if (cfg.reserved) return -EINVAL;
+
+    if (cfg.subop == SUKISU_KPM_CONFIG_GID) {
+        if (cfg.name || cfg.data || cfg.len) return -EINVAL;
+        return sukisu_kpm_bridge(SUKISU_KPM_CONFIG, SUKISU_KPM_CONFIG_GID, 0, 0, 0);
+    }
+    if (cfg.subop != SUKISU_KPM_CONFIG_SET &&
+        cfg.subop != SUKISU_KPM_CONFIG_CLEAR)
+        return -EOPNOTSUPP;
+    if (!cfg.name) return -EINVAL;
+
+    name = kzalloc(KPM_NAME_LEN, GFP_KERNEL);
+    if (!name) return -ENOMEM;
+    rc = copy_string(name, u64_to_user_ptr(cfg.name), KPM_NAME_LEN, false);
+    if (rc) goto out;
+
+    if (cfg.subop == SUKISU_KPM_CONFIG_CLEAR) {
+        if (cfg.data || cfg.len) {
+            rc = -EINVAL;
+            goto out;
+        }
+        rc = sukisu_kpm_bridge(SUKISU_KPM_CONFIG, SUKISU_KPM_CONFIG_CLEAR,
+                               (unsigned long)name, 0, 0);
+        goto out;
+    }
+
+    if (!cfg.data || !cfg.len || cfg.len > KPM_CONFIG_MAX) {
+        rc = -EINVAL;
+        goto out;
+    }
+    data = kvzalloc(cfg.len + 1, GFP_KERNEL);
+    if (!data) {
+        rc = -ENOMEM;
+        goto out;
+    }
+    if (copy_from_user(data, u64_to_user_ptr(cfg.data), cfg.len)) {
+        rc = -EFAULT;
+        goto out;
+    }
+    data[cfg.len] = '\0';
+    rc = sukisu_kpm_bridge(SUKISU_KPM_CONFIG, SUKISU_KPM_CONFIG_SET,
+                           (unsigned long)name, (unsigned long)data,
+                           (unsigned long)cfg.len);
+out:
+    kvfree(data);
+    kfree(name);
+    return rc;
+}
+
 static int handle_kpm(const struct ksu_kpm_cmd *cmd)
 {
     const char __user *arg1 = u64_to_user_ptr(cmd->arg1);
@@ -181,6 +241,9 @@ static int handle_kpm(const struct ksu_kpm_cmd *cmd)
     char *buf, *name, *args;
     long rc;
     size_t size;
+
+    if (cmd->control_code == SUKISU_KPM_CONFIG)
+        return handle_kpm_config(cmd);
 
     if (cmd->control_code == SUKISU_KPM_NUM)
         return sukisu_kpm_bridge(SUKISU_KPM_NUM, 0, 0, 0, 0);

@@ -155,6 +155,12 @@ pub fn run(
         warn!("init extensions failed: {e}");
     }
 
+    // Load late-load KPM modules before the late-load scripts run.
+    #[cfg(target_arch = "aarch64")]
+    if let Err(e) = crate::kpm::boot_load_stage(crate::kpm::KpmBootStage::LateLoad) {
+        warn!("KPM: late-load failed: {e}");
+    }
+
     // 8. Execute late-load stage scripts with a shared boot deadline
     if let Err(e) = crate::builtin_zygisk::apply_sepolicy() {
         warn!("late-load: apply builtin zygisk sepolicy failed: {e}");

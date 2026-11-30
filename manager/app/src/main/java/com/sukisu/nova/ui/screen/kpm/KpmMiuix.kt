@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sukisu.nova.R
+import com.sukisu.nova.data.model.KpmModule
 import com.sukisu.nova.ui.component.ConfigResults
 import com.sukisu.nova.ui.component.miuix.AppCard
 import com.sukisu.nova.ui.component.miuix.AppScaffold
@@ -236,7 +237,7 @@ fun KpmMiuix(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding: D
 }
 
 @Composable
-private fun KpmMiuixModule(module: KpmViewModel.ModuleInfo, busy: Boolean, actions: KpmActions, modifier: Modifier) {
+private fun KpmMiuixModule(module: KpmModule, busy: Boolean, actions: KpmActions, modifier: Modifier) {
     AppCard(modifier = modifier.fillMaxWidth(), insideMargin = PaddingValues(20.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -247,6 +248,11 @@ private fun KpmMiuixModule(module: KpmViewModel.ModuleInfo, busy: Boolean, actio
                     Text(module.name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = colorScheme.onSurface)
                     val metadata = listOf(module.version, module.author).filter { it.isNotBlank() }.joinToString(" · ")
                     if (metadata.isNotBlank()) Text(metadata, fontSize = 13.sp, color = colorScheme.onSurfaceVariantSummary)
+                    val status = listOfNotNull(
+                        stringResource(R.string.kpm_status_loaded).takeIf { module.loaded },
+                        stringResource(R.string.kpm_status_autostart).takeIf { module.enabled },
+                    ).joinToString(" · ")
+                    if (status.isNotBlank()) Text(status, fontSize = 12.sp, color = colorScheme.primary)
                 }
             }
             if (module.description.isNotBlank()) Text(module.description, fontSize = 14.sp, color = colorScheme.onSurfaceVariantSummary,
@@ -258,6 +264,8 @@ private fun KpmMiuixModule(module: KpmViewModel.ModuleInfo, busy: Boolean, actio
             }
             HorizontalDivider(color = colorScheme.outline.copy(alpha = 0.25f))
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(text = stringResource(R.string.kpm_config), onClick = { actions.onOpenDetail(module.id) },
+                    enabled = !busy, colors = ButtonDefaults.textButtonColorsPrimary())
                 if (module.hasAction) TextButton(text = stringResource(R.string.kpm_control), onClick = { actions.onShowInputDialog(module.id) },
                     enabled = !busy, colors = ButtonDefaults.textButtonColorsPrimary())
                 TextButton(text = stringResource(R.string.kpm_uninstall), onClick = { actions.onRequestUninstall(module.id) }, enabled = !busy)

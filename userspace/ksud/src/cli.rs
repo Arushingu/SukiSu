@@ -858,6 +858,8 @@ mod kpm_cmd {
     use clap::Subcommand;
     use std::path::PathBuf;
 
+    use crate::kpm::KpmBootStage;
+
     #[derive(Subcommand, Debug)]
     // KPM modules expose a custom `help` command; keep clap from generating
     // a built-in `help` subcommand that would shadow it.
@@ -870,7 +872,11 @@ mod kpm_cmd {
         /// Get number of loaded modules
         Num,
         /// List loaded KPM modules
-        List,
+        List {
+            /// Emit installed modules, autostart flags and config metadata as JSON
+            #[arg(long, default_value_t = false)]
+            json: bool,
+        },
         /// Get info of a KPM module: info <name>
         Info { name: String },
         /// List commands declared by a KPM module
@@ -887,10 +893,77 @@ mod kpm_cmd {
         },
         /// Send control command to a KPM module: control <name> <args>
         Control { name: String, args: String },
+        /// Install a KPM module into /data/adb/kpm and register it in the manifest
+        Install {
+            path: PathBuf,
+            /// Expected module id; must match .kpm.info name=
+            #[arg(long)]
+            id: Option<String>,
+            /// Autostart stage
+            #[arg(long, value_enum)]
+            stage: Option<KpmBootStage>,
+            /// Extra load arguments
+            #[arg(long)]
+            args: Option<String>,
+            /// Initial config file (raw text, at most 64 KiB)
+            #[arg(long)]
+            config: Option<PathBuf>,
+            /// Load the module immediately after installing
+            #[arg(long, default_value_t = false)]
+            load: bool,
+        },
+        /// Unload, remove the module file/config and drop its manifest entry
+        Uninstall { name: String },
+        /// Update autostart metadata for an installed module
+        Set {
+            name: String,
+            #[arg(long)]
+            enabled: Option<bool>,
+            #[arg(long, value_enum)]
+            stage: Option<KpmBootStage>,
+            #[arg(long)]
+            args: Option<String>,
+            #[arg(long)]
+            order: Option<i32>,
+        },
+        /// Read or update the module's raw config text
+        Config {
+            #[command(subcommand)]
+            command: KpmConfig,
+        },
+        /// Reload a module with its saved config
+        Reload { name: String },
         /// Print KPM Loader version
         Version,
         /// Print which KPM host is active: boot, module, none or unknown
         Host,
+    }
+
+    #[derive(Subcommand, Debug)]
+    #[command(disable_help_subcommand = true)]
+    pub enum KpmConfig {
+        /// Print the config text (or JSON with exists/size/content)
+        Get {
+            name: String,
+            #[arg(long, default_value_t = false)]
+            json: bool,
+        },
+        /// Replace the config from a file and optionally apply it
+        Set {
+            name: String,
+            #[arg(long)]
+            file: PathBuf,
+            #[arg(long, default_value_t = false)]
+            apply: bool,
+        },
+        /// Capture the module's `dump` output as its config
+        Capture {
+            name: String,
+            #[arg(long, default_value_t = false)]
+            apply: bool,
+        },
+        /// Remove the saved config (kernel copy is cleared on unload)
+        Clear { name: String },
     }
 }
 
@@ -1734,14 +1807,14 @@ pub fn run() -> Result<()> {
         },
         #[cfg(target_arch = "aarch64")]
         Commands::Kpm { command } => {
-            use crate::cli::kpm_cmd::Kpm;
+            use crate::cli::kpm_cmd::{Kpm, KpmConfig};
             match command {
                 Kpm::Load { path, args } => {
                     crate::kpm::load_module(path.to_str().unwrap(), args.as_deref())
                 }
                 Kpm::Unload { name } => crate::kpm::unload_module(&name),
                 Kpm::Num => crate::kpm::num().map(|_| ()),
-                Kpm::List => crate::kpm::list(),
+                Kpm::List { json } => crate::kpm::list(json),
                 Kpm::Info { name } => crate::kpm::info(&name),
                 Kpm::Commands { name } => crate::kpm::commands(&name),
                 Kpm::Help { name } => crate::kpm::help(&name),
@@ -1751,6 +1824,33 @@ pub fn run() -> Result<()> {
                     println!("{ret}");
                     Ok(())
                 }
+                Kpm::Install {
+                    path,
+                    id,
+                    stage,
+                    args,
+                    config,
+                    load,
+                } => {
+                    crate::kpm::install(&path, id.as_deref(), stage, args, config.as_deref(), load)
+                }
+                Kpm::Uninstall { name } => crate::kpm::uninstall(&name),
+                Kpm::Set {
+                    name,
+                    enabled,
+                    stage,
+                    args,
+                    order,
+                } => crate::kpm::set(&name, enabled, stage, args, order),
+                Kpm::Config { command } => match command {
+                    KpmConfig::Get { name, json } => crate::kpm::config_get(&name, json),
+                    KpmConfig::Set { name, file, apply } => {
+                        crate::kpm::config_set_file(&name, &file, apply)
+                    }
+                    KpmConfig::Capture { name, apply } => crate::kpm::config_capture(&name, apply),
+                    KpmConfig::Clear { name } => crate::kpm::config_clear_cmd(&name),
+                },
+                Kpm::Reload { name } => crate::kpm::reload(&name),
                 Kpm::Version => crate::kpm::version(),
                 Kpm::Host => crate::kpm::host(),
             }

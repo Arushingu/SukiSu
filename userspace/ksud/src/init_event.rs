@@ -258,6 +258,10 @@ pub fn on_services() {
     // already performing. The late attach belongs to boot completed.
     builtin_zygisk_step("monitor", crate::builtin_zygisk::ensure_monitor);
     crate::kmod::boot_load(crate::kmod::BootStage::Service);
+    #[cfg(target_arch = "aarch64")]
+    if let Err(e) = kpm::boot_load_stage(crate::kpm::KpmBootStage::Service) {
+        warn!("KPM: service load failed: {e}");
+    }
     run_stage("service", ScriptWait::NoWait);
 }
 

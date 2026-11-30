@@ -618,6 +618,25 @@
     <string name="confirm_uninstall_title_with_filename">卸载</string>
     <string name="confirm_uninstall_content">确定移除 %s？即使当前内核无法卸载，也会删除 /data/adb/kpm 中的启动副本；本次开机可能仍会保持加载，重启后彻底移除。</string>
     <string name="kpm_uninstall_file_removed_reboot">已删除 /data/adb/kpm 中的启动副本；当前开机仍会保持加载，重启后彻底移除。</string>
+    <string name="kpm_config">配置</string>
+    <string name="kpm_status_loaded">已加载</string>
+    <string name="kpm_status_autostart">自启动</string>
+    <string name="kpm_detail_title">KPM 模块</string>
+    <string name="kpm_detail_loaded">内核中已加载</string>
+    <string name="kpm_detail_not_loaded">未加载</string>
+    <string name="kpm_detail_autostart">开机自启动</string>
+    <string name="kpm_detail_autostart_summary">在所选启动阶段加载此模块</string>
+    <string name="kpm_detail_stage">启动阶段</string>
+    <string name="kpm_detail_args">加载参数</string>
+    <string name="kpm_detail_save_args">保存参数</string>
+    <string name="kpm_detail_config">模块配置</string>
+    <string name="kpm_detail_config_hint">原始文本（最大 64 KiB）</string>
+    <string name="kpm_detail_config_unsupported">当前 KPM 宿主不支持配置注入；模块将回退到自身的文件读取。</string>
+    <string name="kpm_detail_save">保存</string>
+    <string name="kpm_detail_save_apply">保存并应用</string>
+    <string name="kpm_detail_capture">抓取运行配置</string>
+    <string name="kpm_detail_clear">清空配置</string>
+    <string name="kpm_detail_reload">重载模块</string>
     <string name="cancel">取消</string>
     <!-- Tools -->
     <string name="settings_tools">工具</string>

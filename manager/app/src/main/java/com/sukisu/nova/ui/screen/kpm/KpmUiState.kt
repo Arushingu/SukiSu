@@ -1,8 +1,8 @@
 package com.sukisu.nova.ui.screen.kpm
 
 import androidx.compose.runtime.Immutable
+import com.sukisu.nova.data.model.KpmModule
 import com.sukisu.nova.ui.component.ConfigResult
-import com.sukisu.nova.ui.viewmodel.KpmViewModel
 
 @Immutable
 data class KpmUiState(
@@ -10,14 +10,16 @@ data class KpmUiState(
     val isRefreshing: Boolean = false,
     val isBusy: Boolean = false,
     val hasLoaded: Boolean = false,
-    val moduleList: List<KpmViewModel.ModuleInfo> = emptyList(),
+    val moduleList: List<KpmModule> = emptyList(),
+    val configSupported: Boolean = false,
+    val host: String = "unknown",
     val searchQuery: String = "",
     val error: Throwable? = null,
     val showInstallModeDialog: Boolean = false,
     val tempModuleName: String? = null,
     val inputDialogState: InputDialogState = InputDialogState(),
 ) {
-    val visibleModules: List<KpmViewModel.ModuleInfo>
+    val visibleModules: List<KpmModule>
         get() {
             val query = searchQuery.trim()
             return if (query.isEmpty()) moduleList else moduleList.filter { module ->
@@ -68,4 +70,5 @@ data class KpmActions(
     val onSelectCommand: (String) -> Unit,
     val onLoadHelp: () -> Unit,
     val onExecuteControl: (String) -> Unit,
+    val onOpenDetail: (String) -> Unit,
 )

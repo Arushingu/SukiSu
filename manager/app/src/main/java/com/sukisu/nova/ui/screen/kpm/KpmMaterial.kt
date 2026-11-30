@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -72,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sukisu.nova.R
+import com.sukisu.nova.data.model.KpmModule
 import com.sukisu.nova.ui.component.ConfigResults
 import com.sukisu.nova.ui.component.material.ExpressiveScaffold
 import com.sukisu.nova.ui.component.material.LargeFlexibleTopAppBar
@@ -263,7 +265,7 @@ fun KpmMaterial(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding
 }
 
 @Composable
-private fun KpmMaterialModule(module: KpmViewModel.ModuleInfo, busy: Boolean, actions: KpmActions, modifier: Modifier) {
+private fun KpmMaterialModule(module: KpmModule, busy: Boolean, actions: KpmActions, modifier: Modifier) {
     TonalCard(modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -274,6 +276,13 @@ private fun KpmMaterialModule(module: KpmViewModel.ModuleInfo, busy: Boolean, ac
                     Text(module.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     val metadata = listOf(module.version, module.author).filter { it.isNotBlank() }.joinToString(" · ")
                     if (metadata.isNotBlank()) Text(metadata, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val status = listOfNotNull(
+                        stringResource(R.string.kpm_status_loaded).takeIf { module.loaded },
+                        stringResource(R.string.kpm_status_autostart).takeIf { module.enabled },
+                    ).joinToString(" · ")
+                    if (status.isNotBlank()) {
+                        Text(status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    }
                 }
             }
             if (module.description.isNotBlank()) Text(module.description, maxLines = 4, overflow = TextOverflow.Ellipsis,
@@ -290,6 +299,11 @@ private fun KpmMaterialModule(module: KpmViewModel.ModuleInfo, busy: Boolean, ac
             }
             // A flow layout keeps translated actions usable with large fonts and narrow windows.
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { actions.onOpenDetail(module.id) }, enabled = !busy) {
+                    Icon(Icons.Rounded.Settings, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.kpm_config))
+                }
                 if (module.hasAction) FilledTonalButton(onClick = { actions.onShowInputDialog(module.id) }, enabled = !busy) {
                     Icon(Icons.Rounded.Terminal, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))

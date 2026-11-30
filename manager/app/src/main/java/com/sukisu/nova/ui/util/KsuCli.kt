@@ -1310,6 +1310,81 @@ suspend fun getKpmHost(): KpmHost = withContext(Dispatchers.IO) {
     }
 }
 
+fun listKpmModulesJson(): String {
+    return runCmd(getRootShell(), "${getKsuDaemonPath()} kpm list --json").trim()
+}
+
+fun installKpmModule(
+    path: String,
+    id: String,
+    stage: String?,
+    args: String?,
+    load: Boolean,
+): Boolean {
+    val cmd = buildString {
+        append("${getKsuDaemonPath()} kpm install ${SuSFSConfig.shellQuote(path)}")
+        append(" --id ${SuSFSConfig.shellQuote(id)}")
+        if (!stage.isNullOrBlank()) append(" --stage ${SuSFSConfig.shellQuote(stage)}")
+        if (!args.isNullOrBlank()) append(" --args ${SuSFSConfig.shellQuote(args)}")
+        if (load) append(" --load")
+    }
+    return ShellUtils.fastCmdResult(getRootShell(), cmd)
+}
+
+fun uninstallKpmModule(id: String): Boolean {
+    val cmd = "${getKsuDaemonPath()} kpm uninstall ${SuSFSConfig.shellQuote(id)}"
+    return ShellUtils.fastCmdResult(getRootShell(), cmd)
+}
+
+fun setKpmModule(
+    id: String,
+    enabled: Boolean?,
+    stage: String?,
+    args: String?,
+    order: Int?,
+): Boolean {
+    val cmd = buildString {
+        append("${getKsuDaemonPath()} kpm set ${SuSFSConfig.shellQuote(id)}")
+        enabled?.let { append(" --enabled $it") }
+        if (!stage.isNullOrBlank()) append(" --stage ${SuSFSConfig.shellQuote(stage)}")
+        args?.let { append(" --args ${SuSFSConfig.shellQuote(it)}") }
+        order?.let { append(" --order $it") }
+    }
+    return ShellUtils.fastCmdResult(getRootShell(), cmd)
+}
+
+fun getKpmConfigJson(id: String): String {
+    val cmd = "${getKsuDaemonPath()} kpm config get ${SuSFSConfig.shellQuote(id)} --json"
+    return runCmd(getRootShell(), cmd).trim()
+}
+
+fun setKpmConfig(id: String, file: String, apply: Boolean): Boolean {
+    val cmd = buildString {
+        append("${getKsuDaemonPath()} kpm config set ${SuSFSConfig.shellQuote(id)}")
+        append(" --file ${SuSFSConfig.shellQuote(file)}")
+        if (apply) append(" --apply")
+    }
+    return ShellUtils.fastCmdResult(getRootShell(), cmd)
+}
+
+fun captureKpmConfig(id: String, apply: Boolean): Boolean {
+    val cmd = buildString {
+        append("${getKsuDaemonPath()} kpm config capture ${SuSFSConfig.shellQuote(id)}")
+        if (apply) append(" --apply")
+    }
+    return ShellUtils.fastCmdResult(getRootShell(), cmd)
+}
+
+fun clearKpmConfig(id: String): Boolean {
+    val cmd = "${getKsuDaemonPath()} kpm config clear ${SuSFSConfig.shellQuote(id)}"
+    return ShellUtils.fastCmdResult(getRootShell(), cmd)
+}
+
+fun reloadKpmModule(id: String): Boolean {
+    val cmd = "${getKsuDaemonPath()} kpm reload ${SuSFSConfig.shellQuote(id)}"
+    return ShellUtils.fastCmdResult(getRootShell(), cmd)
+}
+
 fun getSuSFSStatus(): String {
     val shell = getRootShell()
     return ShellUtils.fastCmd(shell, "${getKsuDaemonPath()} susfs status").trim()

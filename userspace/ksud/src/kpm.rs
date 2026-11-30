@@ -6,20 +6,24 @@
  * forwarded verbatim to kernel/extension/kpm.c::do_kpm().
  */
 use std::{
+    collections::{HashMap, HashSet},
     ffi::{CString, OsStr},
     fmt::Write as _,
     fs, io,
     os::unix::ffi::OsStrExt,
     os::unix::fs::PermissionsExt,
-    path::Path,
+    path::{Path, PathBuf},
+    sync::OnceLock,
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use anyhow::{Context, Result, bail};
+use serde::{Deserialize, Serialize};
 
+use crate::defs::{KPM_CONFIG_DIR, KPM_DIR, KPM_MANIFEST, KPM_MAX_ARGS, KPM_MAX_CONFIG};
 use crate::ksu_uapi;
 use crate::ksucalls::kpm_io as kpm_ioctl;
 
-const KPM_DIR: &str = "/data/adb/kpm";
 const KPM_TEXT_BUF_SIZE: usize = 1024;
 const KPM_INFO_BUF_SIZE: usize = 256;
 const KPM_COMMAND_BUF_SIZE: usize = 8192;
@@ -27,6 +31,94 @@ const KPM_RUN_BUF_SIZE: usize = 8192;
 
 const KPM_COMMAND_RECORD_SIZE: usize = 32 + 96 + 160;
 const KPM_COMMAND_HEADER: &str = "KPM-COMMANDS v1";
+
+/// Boot stage at which ksud loads a KPM module.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq, clap::ValueEnum)]
+#[serde(rename_all = "kebab-case")]
+pub enum KpmBootStage {
+    #[default]
+    #[value(name = "post-fs-data")]
+    PostFsData,
+    #[value(name = "service")]
+    Service,
+    #[value(name = "late-load")]
+    LateLoad,
+}
+
+impl KpmBootStage {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::PostFsData => "post-fs-data",
+            Self::Service => "service",
+            Self::LateLoad => "late-load",
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct KpmEntry {
+    pub id: String,
+    #[serde(default)]
+    pub file: String,
+    #[serde(default = "default_enabled")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub boot_stage: KpmBootStage,
+    #[serde(default)]
+    pub args: String,
+    #[serde(default = "default_order")]
+    pub order: i32,
+    #[serde(default)]
+    pub installed_at: u64,
+}
+
+const fn default_enabled() -> bool {
+    true
+}
+
+const fn default_order() -> i32 {
+    100
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+struct KpmManifest {
+    #[serde(default = "manifest_version")]
+    version: u32,
+    #[serde(default)]
+    modules: Vec<KpmEntry>,
+}
+
+const fn manifest_version() -> u32 {
+    1
+}
+
+impl Default for KpmManifest {
+    fn default() -> Self {
+        Self {
+            version: manifest_version(),
+            modules: Vec::new(),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+struct KpmMeta {
+    name: String,
+    version: String,
+    author: String,
+    description: String,
+    has_ctl0: bool,
+}
+
+#[derive(Clone, Debug)]
+struct InstalledModule {
+    entry: KpmEntry,
+    path: PathBuf,
+    meta: KpmMeta,
+}
+
+static CONFIG_GID: OnceLock<Option<i32>> = OnceLock::new();
 
 fn kpm_io(control_code: u32, arg1: u64, arg2: u64) -> Result<i32> {
     let mut ret = -1i32;
@@ -125,7 +217,10 @@ where
     )
 }
 
-pub fn list() -> Result<()> {
+pub fn list(json: bool) -> Result<()> {
+    if json {
+        return list_json();
+    }
     println!(
         "{}",
         read_text(
@@ -409,7 +504,7 @@ pub fn version() -> Result<()> {
 /// Older hosts (and a missing host) both reject the identity op, so a
 /// negative reply falls back to VERSION to tell them apart. An ioctl-level
 /// failure is propagated: the caller must treat it as "cannot determine".
-pub fn host() -> Result<()> {
+fn host_name() -> Result<&'static str> {
     let host = kpm_io(ksu_uapi::SUKISU_KPM_HOST, 0, 0)?;
 
     let name = if host == ksu_uapi::SUKISU_KPM_HOST_BOOT_IMAGE as i32 {
@@ -429,7 +524,11 @@ pub fn host() -> Result<()> {
     } else {
         "unknown"
     };
-    println!("{name}");
+    Ok(name)
+}
+
+pub fn host() -> Result<()> {
+    println!("{}", host_name()?);
     Ok(())
 }
 
@@ -465,18 +564,460 @@ fn ensure_dir() -> Result<()> {
     Ok(())
 }
 
-pub fn booted_load() -> Result<()> {
-    if crate::utils::is_safe_mode() {
-        log::warn!("KPM: safe-mode – all modules won't load");
+fn ensure_config_dir() -> Result<()> {
+    let dir = Path::new(KPM_CONFIG_DIR);
+    fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
+    fs::set_permissions(dir, fs::Permissions::from_mode(0o700))
+        .with_context(|| format!("chmod {}", dir.display()))?;
+    Ok(())
+}
+
+fn is_safe_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 32
+        && id != "."
+        && id != ".."
+        && !id.contains('/')
+        && !id.contains('\\')
+        && !id.chars().any(char::is_control)
+}
+
+fn config_path(id: &str) -> Result<PathBuf> {
+    if !is_safe_id(id) {
+        bail!("unsafe KPM module id: {id}");
+    }
+    Ok(Path::new(KPM_CONFIG_DIR).join(format!("{id}.conf")))
+}
+
+fn read_manifest() -> Result<KpmManifest> {
+    let text = match fs::read_to_string(KPM_MANIFEST) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            return Ok(KpmManifest::default());
+        }
+        Err(error) => {
+            return Err(error).with_context(|| format!("read {KPM_MANIFEST}"));
+        }
+    };
+    if text.trim().is_empty() {
+        return Ok(KpmManifest::default());
+    }
+
+    let mut manifest: KpmManifest = serde_json::from_str(&text).context("parse KPM manifest")?;
+    manifest.version = manifest_version();
+    let mut seen = HashSet::new();
+    manifest.modules.retain_mut(|entry| {
+        if !is_safe_id(&entry.id) {
+            log::warn!("KPM: manifest has unsafe module id {:?}", entry.id);
+            return false;
+        }
+        if entry.file.trim().is_empty() {
+            entry.file = format!("{}.kpm", entry.id);
+        }
+        if !seen.insert(entry.id.clone()) {
+            log::warn!("KPM: duplicate manifest entry {}", entry.id);
+            return false;
+        }
+        true
+    });
+    Ok(manifest)
+}
+
+fn write_atomic(path: &Path, data: &[u8], mode: u32) -> Result<()> {
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
+    }
+    let name = path
+        .file_name()
+        .and_then(OsStr::to_str)
+        .ok_or_else(|| anyhow::anyhow!("invalid path {}", path.display()))?;
+    let temp = path.with_file_name(format!(".{name}.tmp"));
+    fs::write(&temp, data).with_context(|| format!("write {}", temp.display()))?;
+    fs::set_permissions(&temp, fs::Permissions::from_mode(mode))
+        .with_context(|| format!("chmod {}", temp.display()))?;
+    fs::rename(&temp, path).with_context(|| format!("replace {}", path.display()))?;
+    Ok(())
+}
+
+fn write_manifest(manifest: &KpmManifest) -> Result<()> {
+    let data = serde_json::to_vec_pretty(manifest)?;
+    write_atomic(Path::new(KPM_MANIFEST), &data, 0o600)
+}
+
+fn kpm_info_value(data: &[u8], key: &str) -> Option<String> {
+    let info = elf_section(data, ".kpm.info")?;
+    let prefix = format!("{key}=");
+    info.split(|&b| b == 0)
+        .find_map(|entry| entry.strip_prefix(prefix.as_bytes()))
+        .map(|value| String::from_utf8_lossy(value).into_owned())
+}
+
+fn read_kpm_meta(path: &Path) -> Result<KpmMeta> {
+    let data = fs::read(path).with_context(|| format!("read {}", path.display()))?;
+    let fallback = path
+        .file_stem()
+        .and_then(OsStr::to_str)
+        .unwrap_or_default()
+        .to_string();
+    Ok(KpmMeta {
+        name: kpm_info_value(&data, "name")
+            .filter(|name| !name.is_empty())
+            .unwrap_or(fallback),
+        version: kpm_info_value(&data, "version").unwrap_or_default(),
+        author: kpm_info_value(&data, "author").unwrap_or_default(),
+        description: kpm_info_value(&data, "description").unwrap_or_default(),
+        has_ctl0: elf_section(&data, ".kpm.ctl0").is_some(),
+    })
+}
+
+fn scan_installed() -> Result<Vec<InstalledModule>> {
+    let dir = Path::new(KPM_DIR);
+    if !dir.is_dir() {
+        return Ok(Vec::new());
+    }
+
+    let mut modules = Vec::new();
+    for entry in fs::read_dir(dir).with_context(|| format!("read {}", dir.display()))? {
+        let entry = entry?;
+        if !entry.file_type()?.is_file() {
+            continue;
+        }
+        let path = entry.path();
+        if path.extension() != Some(OsStr::new("kpm")) {
+            continue;
+        }
+        let meta = match read_kpm_meta(&path) {
+            Ok(meta) => meta,
+            Err(error) => {
+                log::warn!("KPM: cannot read {}: {error:#}", path.display());
+                continue;
+            }
+        };
+        if !is_safe_id(&meta.name) {
+            log::warn!(
+                "KPM: unsafe module name {:?} in {}",
+                meta.name,
+                path.display()
+            );
+            continue;
+        }
+        let file = path
+            .file_name()
+            .and_then(OsStr::to_str)
+            .unwrap_or_default()
+            .to_string();
+        modules.push(InstalledModule {
+            entry: KpmEntry {
+                id: meta.name.clone(),
+                file,
+                enabled: true,
+                boot_stage: KpmBootStage::PostFsData,
+                args: String::new(),
+                order: 1000,
+                installed_at: 0,
+            },
+            path,
+            meta,
+        });
+    }
+    modules.sort_by(|a, b| a.entry.id.cmp(&b.entry.id));
+    Ok(modules)
+}
+
+/// Merge the manifest with the installed `.kpm` files.  An unlisted file keeps
+/// the legacy behaviour: enabled, post-fs-data, no args.
+fn merged_modules() -> Result<Vec<InstalledModule>> {
+    let manifest = read_manifest()?;
+    let mut modules = scan_installed()?;
+    let mut entries: HashMap<String, KpmEntry> = manifest
+        .modules
+        .into_iter()
+        .map(|entry| (entry.id.clone(), entry))
+        .collect();
+
+    for module in &mut modules {
+        if let Some(entry) = entries.remove(&module.entry.id) {
+            module.entry = entry;
+            module.entry.file = module
+                .path
+                .file_name()
+                .and_then(OsStr::to_str)
+                .unwrap_or_default()
+                .to_string();
+        }
+    }
+    for entry in entries.keys() {
+        log::warn!("KPM: manifest entry {entry} has no installed .kpm file");
+    }
+
+    modules.sort_by(|a, b| {
+        a.entry
+            .order
+            .cmp(&b.entry.order)
+            .then_with(|| a.entry.id.cmp(&b.entry.id))
+    });
+    Ok(modules)
+}
+
+/// Before the first manifest mutation, snapshot every installed file so a new
+/// manifest cannot hide modules that used to autostart.
+fn snapshot_manifest() -> Result<KpmManifest> {
+    let mut manifest = read_manifest()?;
+    for module in scan_installed()? {
+        if !manifest
+            .modules
+            .iter()
+            .any(|entry| entry.id == module.entry.id)
+        {
+            manifest.modules.push(KpmEntry {
+                id: module.entry.id,
+                file: module.entry.file,
+                enabled: true,
+                boot_stage: KpmBootStage::PostFsData,
+                args: String::new(),
+                order: 1000,
+                installed_at: 0,
+            });
+        }
+    }
+    Ok(manifest)
+}
+
+fn find_module(id: &str) -> Result<InstalledModule> {
+    merged_modules()?
+        .into_iter()
+        .find(|module| module.entry.id == id)
+        .ok_or_else(|| anyhow::anyhow!("KPM module {id} is not installed"))
+}
+
+fn loaded_names() -> HashSet<String> {
+    read_text(
+        ksu_uapi::SUKISU_KPM_LIST,
+        KPM_TEXT_BUF_SIZE,
+        "Failed to get KPM list",
+    )
+    .unwrap_or_default()
+    .lines()
+    .map(str::trim)
+    .filter(|name| !name.is_empty())
+    .map(str::to_string)
+    .collect()
+}
+
+fn config_io(subop: u32, name: Option<&str>, data: Option<&[u8]>) -> Result<i32> {
+    let name_c = name
+        .map(|value| CString::new(value.as_bytes()))
+        .transpose()?;
+    let payload = ksu_uapi::ksu_kpm_config_cmd {
+        subop,
+        reserved: 0,
+        name: name_c.as_ref().map_or(0, |name| name.as_ptr() as u64),
+        data: data.map_or(0, |data| data.as_ptr() as u64),
+        len: data.map_or(0, |data| data.len() as u64),
+    };
+    kpm_io(
+        ksu_uapi::SUKISU_KPM_CONFIG,
+        std::ptr::from_ref(&payload) as u64,
+        0,
+    )
+}
+
+fn config_gid() -> Option<i32> {
+    *CONFIG_GID.get_or_init(
+        || match config_io(ksu_uapi::SUKISU_KPM_CONFIG_GID, None, None) {
+            Ok(gid) if gid >= 0 => Some(gid),
+            Ok(ret) => {
+                log::warn!("KPM: host does not expose the config store (rc={ret})");
+                None
+            }
+            Err(error) => {
+                log::warn!("KPM: config store probe failed: {error:#}");
+                None
+            }
+        },
+    )
+}
+
+fn config_set(id: &str, data: &[u8]) -> Result<i32> {
+    if data.len() > KPM_MAX_CONFIG {
+        bail!("KPM config is larger than {KPM_MAX_CONFIG} bytes");
+    }
+    let ret = config_io(ksu_uapi::SUKISU_KPM_CONFIG_SET, Some(id), Some(data))?;
+    if ret <= 0 {
+        bail!(
+            "KPM config set failed: {}",
+            io::Error::from_raw_os_error(-ret)
+        );
+    }
+    Ok(ret)
+}
+
+fn config_clear(id: &str) -> Result<()> {
+    let ret = config_io(ksu_uapi::SUKISU_KPM_CONFIG_CLEAR, Some(id), None)?;
+    if ret < 0 && ret != -libc::ENOENT {
+        bail!(
+            "KPM config clear failed: {}",
+            io::Error::from_raw_os_error(-ret)
+        );
+    }
+    Ok(())
+}
+
+fn validate_args(args: &str) -> Result<()> {
+    if args.len() > KPM_MAX_ARGS {
+        bail!("KPM load args exceed {KPM_MAX_ARGS} bytes");
+    }
+    if args
+        .split_whitespace()
+        .any(|token| token.starts_with("cfg="))
+    {
+        bail!("KPM load args must not contain the reserved cfg= token");
+    }
+    Ok(())
+}
+
+fn with_cfg(args: &str, token: &str) -> Result<String> {
+    let base = args.trim_end();
+    let combined = if base.is_empty() {
+        token.to_string()
+    } else {
+        format!("{base} {token}")
+    };
+    if combined.len() > KPM_MAX_ARGS {
+        bail!("KPM load args exceed {KPM_MAX_ARGS} bytes");
+    }
+    Ok(combined)
+}
+
+fn read_config(id: &str) -> Result<Option<String>> {
+    let path = config_path(id)?;
+    let data = match fs::read(&path) {
+        Ok(data) => data,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error).with_context(|| format!("read {}", path.display())),
+    };
+    if data.len() > KPM_MAX_CONFIG {
+        bail!(
+            "KPM config {} is larger than {KPM_MAX_CONFIG} bytes",
+            path.display()
+        );
+    }
+    String::from_utf8(data)
+        .with_context(|| format!("{} is not UTF-8", path.display()))
+        .map(Some)
+}
+
+fn write_config(id: &str, text: &str) -> Result<()> {
+    if text.len() > KPM_MAX_CONFIG {
+        bail!("KPM config is larger than {KPM_MAX_CONFIG} bytes");
+    }
+    ensure_config_dir()?;
+    write_atomic(&config_path(id)?, text.as_bytes(), 0o600)
+}
+
+fn clear_config(id: &str) -> Result<()> {
+    let path = config_path(id)?;
+    match fs::remove_file(&path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error).with_context(|| format!("remove {}", path.display())),
+    }
+}
+
+fn restore_config(id: &str, text: Option<&str>) -> Result<()> {
+    text.map_or_else(|| clear_config(id), |text| write_config(id, text))
+}
+
+fn is_errno(error: &anyhow::Error, errno: i32) -> bool {
+    error.chain().any(|cause| {
+        cause
+            .downcast_ref::<io::Error>()
+            .and_then(io::Error::raw_os_error)
+            == Some(errno)
+    })
+}
+
+fn load_entry(
+    module: &InstalledModule,
+    config: Option<&str>,
+    event: &str,
+    strict: bool,
+) -> Result<()> {
+    let mut args = module.entry.args.clone();
+    if let Some(text) = config.filter(|text| !text.is_empty()) {
+        if let Some(gid) = config_gid() {
+            match config_set(&module.entry.id, text.as_bytes()) {
+                Ok(did) => {
+                    let token = format!("cfg={gid},{did},{}", text.len());
+                    match with_cfg(&args, &token) {
+                        Ok(combined) => args = combined,
+                        Err(error) if strict => return Err(error),
+                        Err(error) => log::warn!(
+                            "KPM: {} config token not applied: {error:#}",
+                            module.entry.id
+                        ),
+                    }
+                }
+                Err(error) if strict => return Err(error),
+                Err(error) => log::warn!("KPM: {} config not applied: {error:#}", module.entry.id),
+            }
+        } else {
+            log::warn!(
+                "KPM: host cannot inject config; {} will use its fallback",
+                module.entry.id
+            );
+        }
+    }
+
+    let args = if args.is_empty() {
+        None
+    } else {
+        Some(args.as_str())
+    };
+    load_module_at_event(&module.path, args, event)
+        .with_context(|| format!("load KPM module {}", module.entry.id))
+}
+
+fn apply_config_text(id: &str, text: &str, apply: bool) -> Result<()> {
+    if text.len() > KPM_MAX_CONFIG {
+        bail!("KPM config is larger than {KPM_MAX_CONFIG} bytes");
+    }
+    let module = find_module(id)?;
+    let old = read_config(id)?;
+    let was_loaded = loaded_names().contains(id);
+
+    if apply && was_loaded {
+        match unload_module(id) {
+            Ok(()) => {}
+            Err(error) if is_errno(&error, libc::ENOENT) => {}
+            Err(error) => return Err(error).context("unload before applying KPM config"),
+        }
+    }
+
+    if let Err(error) = write_config(id, text) {
+        if apply && was_loaded {
+            let _ = load_entry(&module, old.as_deref(), "reload", false);
+        }
+        return Err(error);
+    }
+    if !apply {
         return Ok(());
     }
 
-    ensure_dir()?;
-    load_host_module()?;
-    check_version()?;
-    load_all_modules()?;
+    match load_entry(&module, Some(text), "reload", true) {
+        Ok(()) => Ok(()),
+        Err(error) => {
+            let _ = restore_config(id, old.as_deref());
+            if was_loaded {
+                let _ = load_entry(&module, old.as_deref(), "reload", false);
+            }
+            Err(error).context("apply KPM config failed; previous config restored")
+        }
+    }
+}
 
-    Ok(())
+pub fn booted_load() -> Result<()> {
+    boot_load_stage(KpmBootStage::PostFsData)
 }
 
 /// Load the standalone host (`kpm-<kmi>.ko`, or `kpm-custom.ko` on kernels
@@ -520,41 +1061,320 @@ fn load_host_module() -> Result<()> {
     Ok(())
 }
 
-fn load_all_modules() -> Result<()> {
-    let dir = Path::new(KPM_DIR);
-
-    if !dir.is_dir() {
+/// Load enabled modules whose manifest stage matches [stage].  Missing
+/// manifest entries fall back to the legacy full-directory scan.
+pub fn boot_load_stage(stage: KpmBootStage) -> Result<()> {
+    if crate::utils::is_safe_mode() {
+        log::warn!("KPM: safe-mode - skipping {stage:?} modules");
         return Ok(());
     }
 
-    let mut modules = Vec::new();
-    for entry in dir.read_dir()? {
-        let entry = entry?;
-        if !entry.file_type()?.is_file() {
+    ensure_dir()?;
+    load_host_module()?;
+    check_version()?;
+
+    let loaded = loaded_names();
+    let modules = match merged_modules() {
+        Ok(modules) => modules,
+        Err(error) => {
+            log::warn!(
+                "KPM: cannot read the manifest ({error:#}); falling back to the installed files"
+            );
+            scan_installed()?
+        }
+    };
+    let mut failures = Vec::new();
+    for module in modules {
+        if !module.entry.enabled || module.entry.boot_stage != stage {
             continue;
         }
-        let path = entry.path();
-        if path.extension().is_some_and(|ext| ext == OsStr::new("kpm")) {
-            modules.push(path);
+        if loaded.contains(&module.entry.id) {
+            log::info!(
+                "KPM: {} is already loaded; skipping {} stage",
+                module.entry.id,
+                stage.as_str()
+            );
+            continue;
         }
-    }
-    modules.sort_unstable();
-
-    let mut failures = Vec::new();
-    for path in modules {
-        if let Err(error) = load_module_at_event(&path, None, "post-fs-data") {
-            log::error!("KPM: failed to load {}: {error:#}", path.display());
-            failures.push(format!("{}: {error}", path.display()));
+        let config = read_config(&module.entry.id).unwrap_or_else(|error| {
+            log::warn!("KPM: cannot read config for {}: {error:#}", module.entry.id);
+            None
+        });
+        if let Err(error) = load_entry(&module, config.as_deref(), stage.as_str(), false) {
+            log::error!(
+                "KPM: failed to load {} at {}: {error:#}",
+                module.entry.id,
+                stage.as_str()
+            );
+            failures.push(format!("{}: {error}", module.entry.id));
         }
     }
     if !failures.is_empty() {
-        bail!(
-            "failed to load {} KPM module(s):\n{}",
+        log::warn!(
+            "KPM: {} module(s) failed at {}: {}",
             failures.len(),
-            failures.join("\n")
+            stage.as_str(),
+            failures.join("; ")
         );
     }
     Ok(())
+}
+
+fn list_json() -> Result<()> {
+    let loaded = loaded_names();
+    let modules = merged_modules()?;
+    let config_supported = config_gid().is_some();
+    let host = host_name().unwrap_or_else(|error| {
+        log::warn!("KPM: cannot determine host: {error:#}");
+        "unknown"
+    });
+
+    let mut values = Vec::with_capacity(modules.len());
+    for module in modules {
+        let cfg = config_path(&module.entry.id).ok();
+        let has_config = cfg.as_ref().is_some_and(|path| path.is_file());
+        let config_size = cfg
+            .as_ref()
+            .and_then(|path| fs::metadata(path).ok())
+            .map_or(0, |metadata| metadata.len());
+        values.push(serde_json::json!({
+            "id": &module.entry.id,
+            "name": &module.meta.name,
+            "file": module.path.to_string_lossy(),
+            "loaded": loaded.contains(&module.entry.id),
+            "enabled": module.entry.enabled,
+            "hasAction": module.meta.has_ctl0,
+            "bootStage": module.entry.boot_stage.as_str(),
+            "args": &module.entry.args,
+            "order": module.entry.order,
+            "hasConfig": has_config,
+            "configSize": config_size,
+            "version": &module.meta.version,
+            "author": &module.meta.author,
+            "description": &module.meta.description,
+        }));
+    }
+
+    let output = serde_json::json!({
+        "configSupported": config_supported,
+        "host": host,
+        "modules": values,
+    });
+    println!("{}", serde_json::to_string(&output)?);
+    Ok(())
+}
+
+pub fn install(
+    path: &Path,
+    id: Option<&str>,
+    stage: Option<KpmBootStage>,
+    args: Option<String>,
+    config: Option<&Path>,
+    load: bool,
+) -> Result<()> {
+    let data = fs::read(path).with_context(|| format!("read {}", path.display()))?;
+    if data.len() > 32 * 1024 * 1024 {
+        bail!("KPM file is larger than 32 MiB");
+    }
+    let meta_name = kpm_info_name(&data)
+        .ok_or_else(|| anyhow::anyhow!("not a KPM file: missing .kpm.info name"))?;
+    if !is_safe_id(&meta_name) {
+        bail!("unsafe KPM module name: {meta_name}");
+    }
+    let id = id.unwrap_or(meta_name.as_str());
+    if id != meta_name {
+        bail!("--id must match .kpm.info name ({meta_name})");
+    }
+    let args = args.unwrap_or_default();
+    validate_args(&args)?;
+    let config_text = config
+        .map(|path| fs::read_to_string(path).with_context(|| format!("read {}", path.display())))
+        .transpose()?;
+    if let Some(text) = config_text.as_ref()
+        && text.len() > KPM_MAX_CONFIG
+    {
+        bail!("KPM config is larger than {KPM_MAX_CONFIG} bytes");
+    }
+
+    ensure_dir()?;
+    let mut manifest = snapshot_manifest()?;
+    let target = Path::new(KPM_DIR).join(format!("{id}.kpm"));
+    write_atomic(&target, &data, 0o600)?;
+
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_secs());
+    if let Some(entry) = manifest.modules.iter_mut().find(|entry| entry.id == id) {
+        entry.file = format!("{id}.kpm");
+        entry.enabled = true;
+        if let Some(stage) = stage {
+            entry.boot_stage = stage;
+        }
+        if !args.is_empty() {
+            entry.args = args;
+        }
+        entry.installed_at = now;
+    } else {
+        manifest.modules.push(KpmEntry {
+            id: id.to_string(),
+            file: format!("{id}.kpm"),
+            enabled: true,
+            boot_stage: stage.unwrap_or_default(),
+            args,
+            order: 100,
+            installed_at: now,
+        });
+    }
+
+    if let Some(text) = config_text {
+        write_config(id, &text)?;
+    }
+    write_manifest(&manifest)?;
+
+    if load {
+        reload(id)?;
+    }
+    Ok(())
+}
+
+pub fn uninstall(id: &str) -> Result<()> {
+    if !is_safe_id(id) {
+        bail!("unsafe KPM module id: {id}");
+    }
+    let path = merged_modules()
+        .ok()
+        .and_then(|modules| {
+            modules
+                .into_iter()
+                .find(|module| module.entry.id == id)
+                .map(|module| module.path)
+        })
+        .unwrap_or_else(|| Path::new(KPM_DIR).join(format!("{id}.kpm")));
+
+    match unload_module(id) {
+        Ok(()) => {}
+        Err(error) if is_errno(&error, libc::ENOENT) => {}
+        Err(error) => log::warn!("KPM: unload {id} before removal failed: {error:#}"),
+    }
+    match config_clear(id) {
+        Ok(()) => {}
+        Err(error) => log::warn!("KPM: clear kernel config for {id} failed: {error:#}"),
+    }
+    match fs::remove_file(&path) {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error).with_context(|| format!("remove {}", path.display())),
+    }
+    clear_config(id)?;
+
+    if let Ok(mut manifest) = read_manifest() {
+        let before = manifest.modules.len();
+        manifest.modules.retain(|entry| entry.id != id);
+        if manifest.modules.len() != before {
+            write_manifest(&manifest)?;
+        }
+    }
+    Ok(())
+}
+
+pub fn set(
+    id: &str,
+    enabled: Option<bool>,
+    stage: Option<KpmBootStage>,
+    args: Option<String>,
+    order: Option<i32>,
+) -> Result<()> {
+    if !is_safe_id(id) {
+        bail!("unsafe KPM module id: {id}");
+    }
+    if let Some(args) = args.as_ref() {
+        validate_args(args)?;
+    }
+
+    let mut manifest = snapshot_manifest()?;
+    let entry = manifest
+        .modules
+        .iter_mut()
+        .find(|entry| entry.id == id)
+        .ok_or_else(|| anyhow::anyhow!("KPM module {id} is not installed"))?;
+    if let Some(enabled) = enabled {
+        entry.enabled = enabled;
+    }
+    if let Some(stage) = stage {
+        entry.boot_stage = stage;
+    }
+    if let Some(args) = args {
+        entry.args = args;
+    }
+    if let Some(order) = order {
+        entry.order = order;
+    }
+    write_manifest(&manifest)
+}
+
+pub fn reload(id: &str) -> Result<()> {
+    let module = find_module(id)?;
+    let config = read_config(id)?;
+    match unload_module(id) {
+        Ok(()) => {}
+        Err(error) if is_errno(&error, libc::ENOENT) => {}
+        Err(error) => return Err(error).context("unload before reloading KPM module"),
+    }
+    load_entry(&module, config.as_deref(), "reload", true)
+}
+
+pub fn config_get(id: &str, json: bool) -> Result<()> {
+    let path = config_path(id)?;
+    let text = match fs::read_to_string(&path) {
+        Ok(text) => Some(text),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error).with_context(|| format!("read {}", path.display())),
+    };
+    if let Some(text) = text.as_ref()
+        && text.len() > KPM_MAX_CONFIG
+    {
+        bail!(
+            "KPM config {} is larger than {KPM_MAX_CONFIG} bytes",
+            path.display()
+        );
+    }
+    if json {
+        let exists = text.is_some();
+        let size = text.as_ref().map_or(0, String::len);
+        let value = serde_json::json!({
+            "exists": exists,
+            "size": size,
+            "content": text,
+        });
+        println!("{}", serde_json::to_string(&value)?);
+    } else if let Some(text) = text {
+        print!("{text}");
+        if !text.ends_with('\n') {
+            println!();
+        }
+    }
+    Ok(())
+}
+
+pub fn config_set_file(id: &str, file: &Path, apply: bool) -> Result<()> {
+    let text = fs::read_to_string(file).with_context(|| format!("read {}", file.display()))?;
+    apply_config_text(id, &text, apply)
+}
+
+pub fn config_capture(id: &str, apply: bool) -> Result<()> {
+    let (code, output) = control_out(id, "dump")?;
+    if code < 0 && output.trim().is_empty() {
+        bail!("KPM module {id} does not provide dump (rc={code})");
+    }
+    apply_config_text(id, &output, apply)
+}
+
+pub fn config_clear_cmd(id: &str) -> Result<()> {
+    if !is_safe_id(id) {
+        bail!("unsafe KPM module id: {id}");
+    }
+    let _ = config_clear(id);
+    clear_config(id)
 }
 
 /// Convert zero-padded kernel buffer to owned String.

@@ -27,11 +27,12 @@ import com.sukisu.nova.ui.component.ConfigRuntimeStatus
 import com.sukisu.nova.ui.component.dialog.ConfirmResult
 import com.sukisu.nova.ui.component.dialog.rememberConfirmDialog
 import com.sukisu.nova.ui.component.resolveRuntimeStatus
-import com.sukisu.nova.ui.screen.susfs.util.SuSFSConfig
-import com.sukisu.nova.ui.util.getRootShell
+import com.sukisu.nova.ui.navigation3.Navigator
+import com.sukisu.nova.ui.navigation3.Route
+import com.sukisu.nova.ui.util.installKpmModule
 import com.sukisu.nova.ui.util.listKpmModules
 import com.sukisu.nova.ui.util.loadKpmModule
-import com.sukisu.nova.ui.util.unloadKpmModule
+import com.sukisu.nova.ui.util.uninstallKpmModule
 import com.sukisu.nova.ui.viewmodel.KpmViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -43,7 +44,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 @SuppressLint("LocalContextGetResourceValueCall")
 @Composable
-fun KpmScreen(bottomInnerPadding: Dp = 0.dp) {
+fun KpmScreen(navigator: Navigator, bottomInnerPadding: Dp = 0.dp) {
     val context = LocalContext.current
     val appContext = context.applicationContext
     val scope = rememberCoroutineScope()
@@ -161,6 +162,9 @@ fun KpmScreen(bottomInnerPadding: Dp = 0.dp) {
         onExecuteControl = { args ->
             viewModel.updateInputArgs(args)
             viewModel.executeControl(args)
+        },
+        onOpenDetail = { moduleId ->
+            navigator.push(Route.KpmModuleDetail(moduleId))
         }
     )
     when (LocalUiMode.current) {
@@ -182,16 +186,21 @@ private suspend fun handleModuleInstall(
         val result = withContext(Dispatchers.IO) {
             require(isSafeKpmModuleId(moduleId))
             if (isEmbed) {
-                val targetPath = "/data/adb/kpm/$moduleId.kpm"
-                val copy = getRootShell().newJob().add(
-                    "mkdir -p /data/adb/kpm && cp ${SuSFSConfig.shellQuote(tempFile.absolutePath)} ${SuSFSConfig.shellQuote(targetPath)}"
-                ).to(ArrayList(), ArrayList()).exec()
-                check(copy.isSuccess) {
-                    copy.err.joinToString("\n").ifBlank { context.getString(R.string.config_exit_code, copy.code) }
-                }
+                check(
+                    installKpmModule(
+                        tempFile.absolutePath,
+                        moduleId,
+                        stage = "post-fs-data",
+                        args = null,
+                        load = true,
+                    )
+                ) { context.getString(R.string.config_command_rejected) }
                 saved = true
+            } else {
+                check(loadKpmModule(tempFile.absolutePath)) {
+                    context.getString(R.string.config_command_rejected)
+                }
             }
-            check(loadKpmModule(tempFile.absolutePath)) { context.getString(R.string.config_command_rejected) }
             val runtime = resolveRuntimeStatus(null, true, probeKpmModule(moduleId))
             ConfigResult(moduleId, saved, runtime)
         }
@@ -216,47 +225,10 @@ private suspend fun handleModuleUninstall(
     try {
         val result = withContext(Dispatchers.IO) {
             require(isSafeKpmModuleId(moduleId))
-            var unloadError: Throwable? = null
-            try {
-                unloadKpmModule(moduleId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                unloadError = e
+            check(uninstallKpmModule(moduleId)) {
+                context.getString(R.string.config_command_rejected)
             }
-            // ksud can exit successfully even when the kernel rejects unloading.
-            // Never keep the boot copy when the live unload failed: otherwise it
-            // would be loaded again on the next boot.
-            val loaded = probeKpmModule(moduleId)
-            val removal = getRootShell().newJob().add(
-                "rm -f -- ${SuSFSConfig.shellQuote("/data/adb/kpm/$moduleId.kpm")}"
-            ).to(ArrayList(), ArrayList()).exec()
-            val removed = removal.isSuccess
-            val removalError = removal.err.joinToString("\n").ifBlank {
-                context.getString(R.string.config_exit_code, removal.code)
-            }
-            when {
-                !removed -> ConfigResult(
-                    moduleId,
-                    null,
-                    ConfigRuntimeStatus.FAILED,
-                    removalError,
-                )
-
-                loaded != false -> ConfigResult(
-                    moduleId,
-                    false,
-                    ConfigRuntimeStatus.APPLIED,
-                    context.getString(R.string.kpm_uninstall_file_removed_reboot),
-                )
-
-                else -> ConfigResult(
-                    moduleId,
-                    false,
-                    ConfigRuntimeStatus.APPLIED,
-                    unloadError?.localizedMessage?.takeIf { it.isNotBlank() },
-                )
-            }
+            ConfigResult(moduleId, true, ConfigRuntimeStatus.APPLIED)
         }
         viewModel.setOperationResult(result)
         showToast(result.description(context))

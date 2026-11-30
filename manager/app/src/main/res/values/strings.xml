@@ -621,6 +621,25 @@
     <string name="confirm_uninstall_title_with_filename">Uninstall</string>
     <string name="confirm_uninstall_content">Remove %s? Its boot copy under /data/adb/kpm will be deleted even if the running kernel cannot unload it; the current boot may keep the module until a reboot.</string>
     <string name="kpm_uninstall_file_removed_reboot">Boot copy deleted from /data/adb/kpm; the module is still loaded in this boot and will be gone after a reboot.</string>
+    <string name="kpm_config">Configure</string>
+    <string name="kpm_status_loaded">Loaded</string>
+    <string name="kpm_status_autostart">Autostart</string>
+    <string name="kpm_detail_title">KPM module</string>
+    <string name="kpm_detail_loaded">Loaded in the kernel</string>
+    <string name="kpm_detail_not_loaded">Not loaded</string>
+    <string name="kpm_detail_autostart">Autostart at boot</string>
+    <string name="kpm_detail_autostart_summary">Load this module at the selected boot stage</string>
+    <string name="kpm_detail_stage">Boot stage</string>
+    <string name="kpm_detail_args">Load arguments</string>
+    <string name="kpm_detail_save_args">Save arguments</string>
+    <string name="kpm_detail_config">Module configuration</string>
+    <string name="kpm_detail_config_hint">Raw text (up to 64 KiB)</string>
+    <string name="kpm_detail_config_unsupported">The running KPM host does not support config injection; the module will use its own fallback.</string>
+    <string name="kpm_detail_save">Save</string>
+    <string name="kpm_detail_save_apply">Save and apply</string>
+    <string name="kpm_detail_capture">Capture runtime config</string>
+    <string name="kpm_detail_clear">Clear config</string>
+    <string name="kpm_detail_reload">Reload module</string>
     <string name="cancel">Cancel</string>
     <!-- Tools -->
     <string name="settings_tools">Tools</string>

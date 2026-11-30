@@ -202,6 +202,25 @@ static const __u32 SUKISU_KPM_COMMANDS = 10;
 /* ctl0 with a user output buffer; arg2 is ksu_kpm_control_out_cmd. */
 static const __u32 SUKISU_KPM_CONTROL_OUT = 11;
 
+/*
+ * Per-module raw configuration. arg1 points to ksu_kpm_config_cmd; the host
+ * stores the blob in a dedicated kstorage group and ksud appends
+ * "cfg=<gid>,<did>,<len>" to the module's LOAD args.
+ */
+static const __u32 SUKISU_KPM_CONFIG = 12;
+#define SUKISU_KPM_CONFIG_GID   0u
+#define SUKISU_KPM_CONFIG_SET   1u
+#define SUKISU_KPM_CONFIG_CLEAR 2u
+
+/* arg1 payload for SUKISU_KPM_CONFIG. All pointers are user pointers. */
+struct ksu_kpm_config_cmd {
+    __u32 subop;        /* 0 GID, 1 SET, 2 CLEAR */
+    __u32 reserved;     /* must be zero */
+    __aligned_u64 name; /* module id, NUL-terminated */
+    __aligned_u64 data; /* raw config text, SET only */
+    __aligned_u64 len;  /* config length, SET only */
+};
+
 /* arg2 payload for SUKISU_KPM_CONTROL_OUT. All fields are user pointers/lengths. */
 struct ksu_kpm_control_out_cmd {
     __aligned_u64 args;
