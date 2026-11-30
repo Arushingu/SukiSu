@@ -104,7 +104,9 @@ class KpmDetailViewModel(
 
     fun capture() = runOperation {
         val moduleId = boundModuleId ?: return@runOperation
-        repo.captureConfig(moduleId, apply = true).getOrThrow()
+        // The dump already reflects what the module is running with, so this
+        // only snapshots it to /data/adb/kpm/config; no unload/reload.
+        repo.captureConfig(moduleId, apply = false).getOrThrow()
         val config = repo.getConfig(moduleId).getOrElse { KpmConfig() }
         _uiState.update {
             it.copy(

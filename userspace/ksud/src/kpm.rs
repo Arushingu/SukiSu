@@ -1106,6 +1106,9 @@ fn apply_config_text(id: &str, text: &str, apply: bool) -> Result<()> {
     }
     let module = find_module(id)?;
     let old = read_config(id)?;
+    if old.as_deref() == Some(text) {
+        return Ok(());
+    }
     let was_loaded = loaded_names().contains(id);
 
     if apply && was_loaded {
@@ -1527,7 +1530,14 @@ pub fn config_capture(id: &str, apply: bool) -> Result<()> {
     if code < 0 && output.trim().is_empty() {
         bail!("KPM module {id} does not provide dump (rc={code})");
     }
-    apply_config_text(id, &output, apply)
+    if apply {
+        log::info!(
+            "KPM: capture only snapshots the running config; use `kpm config set --apply` to reload"
+        );
+    }
+    // The dump already describes the running module, so a reload would change
+    // nothing and only risk an unload/load cycle.
+    apply_config_text(id, &output, false)
 }
 
 pub fn config_clear_cmd(id: &str) -> Result<()> {
