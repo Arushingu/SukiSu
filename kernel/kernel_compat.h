@@ -90,6 +90,8 @@ static void ksu_kvfree(const void *buf)
 		kfree(buf);
 }
 #define kvfree ksu_kvfree
+/* kvzalloc landed together with kvmalloc in 4.12; reuse the fallback above. */
+#define kvzalloc(size, flags) kvmalloc((size), (flags) | __GFP_ZERO)
 #endif
 
 #if LINUX_VERSION_CODE < KERNEL_VERSION(4, 18, 0)
