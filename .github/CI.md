@@ -225,7 +225,9 @@ allow, and the job then writes to a throwaway `/ci` inside the container.
 
 Without `CODEBERG_TOKEN` the puts stay on `/ci` (and warn), which only works when
 every job of the run landed on the same host; nothing fails, so a PR build still
-runs.
+runs. The publish steps are stricter: `codeberg-release.sh` fails when the token
+is missing, because a release that was never created must not look like a
+successful publish.
 
 ## Secrets and variables
 

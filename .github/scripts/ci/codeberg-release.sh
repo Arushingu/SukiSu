@@ -28,8 +28,11 @@ set -euo pipefail
 . "$(dirname "$0")/codeberg.sh"
 
 if [ -z "$(cb_token)" ]; then
-  echo "CODEBERG_TOKEN is not configured; skipping the release publish"
-  exit 0
+  # A publish step that silently does nothing leaves a release that does not
+  # exist while the run looks fine; the artifact transport warns instead,
+  # because /ci still holds its files.
+  echo "CODEBERG_TOKEN is not configured; cannot publish ${CODEBERG_TAG:-?}" >&2
+  exit 1
 fi
 
 TAG="${CODEBERG_TAG:?CODEBERG_TAG is required}"
