@@ -569,6 +569,10 @@ homePillScale = HomeStatusStyle.coercePillScale(repo.homePillScale),
         val generation = ++seedGeneration
         repo.extractColorFromBackground = enabled
         if (!enabled) {
+            // The pending seed is only valid while a scoring run is in flight. If the switch is
+            // turned off mid-run the coroutine bails out on the generation check and would never
+            // clear it, leaving MainActivity's keyColorOverride pinned to the old color forever.
+            clearPendingSeed()
             _uiState.update { it.copy(extractColorFromBackground = false) }
             return
         }
@@ -594,6 +598,8 @@ homePillScale = HomeStatusStyle.coercePillScale(repo.homePillScale),
 
     fun clearCustomBackground(context: Context) {
         deactivateAdaptiveTheme()
+        seedGeneration++
+        clearPendingSeed()
         viewModelScope.launch(Dispatchers.IO) {
             ImageStorage.clear(context)
             repo.customBackgroundUri = ""
@@ -3447,13 +3453,18 @@ homePillScale = repo.homePillScale,
 
     /**
      * Picks a theme seed by hand. A non-zero color replaces any key color derived from the
-     * background; the default pick turns background extraction back on when a background is
-     * active.
+     * background. The default pick keeps an *already enabled* background extraction alive; it
+     * must not switch extraction back on after the user turned it off, otherwise the swatch
+     * selection stays pinned to "default" (which renders the derived seed) and the palette
+     * appears stuck until the background image itself is removed.
      */
     fun setKeyColor(color: Int) {
         val generation = ++seedGeneration
+        // A manual pick wins immediately; never leave a seed parked from a cancelled run
+        // overriding it in MainActivity.
+        clearPendingSeed()
         repo.keyColor = color
-        val extract = color == 0 && repo.hasActiveBackground()
+        val extract = color == 0 && repo.extractColorFromBackground && repo.hasActiveBackground()
         repo.extractColorFromBackground = extract
         _uiState.update { it.copy(keyColor = color, extractColorFromBackground = extract) }
         if (!extract) return
