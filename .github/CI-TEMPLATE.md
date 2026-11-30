@@ -122,11 +122,11 @@ jobs:
 
 ```yaml
     env:
-      # 产物经 CNB 中转；没有 token 时只留在 /ci 并告警
-      CNB_TOKEN: ${{ secrets.CNB_TOKEN }}
-      # 制品仓每次 run 一个分支（`run-<run_id>`），只保留最近 5 次 run，不用 release
-      CNB_ARTIFACT_REPO: ${{ vars.CNB_ARTIFACT_REPO || 'sukisu-nova/artifacts' }}
-      CNB_ARTIFACT_TOKEN: ${{ secrets.CNB_ARTIFACT_TOKEN || secrets.CNB_RAW_TOKEN || secrets.CNB_TOKEN }}
+      # 产物经 Codeberg release 中转；没有 token 时只留在 /ci 并告警
+      CODEBERG_TOKEN: ${{ secrets.CODEBERG_TOKEN }}
+      # 制品仓每次 run 一个 release（`run-<run_id>`），只保留最近 2 次 run
+      CODEBERG_ARTIFACT_REPO: ${{ vars.CODEBERG_ARTIFACT_REPO || 'zako_nya/SukiSU-CI' }}
+      CODEBERG_ARTIFACT_TOKEN: ${{ secrets.CODEBERG_ARTIFACT_TOKEN || secrets.CODEBERG_TOKEN }}
 
     steps:
       - name: Upload the build artifact
@@ -144,27 +144,26 @@ jobs:
           # 或者：ci_download_all_artifacts artifacts
 ```
 
-查找顺序：`/ci` 卷 → EasyTier peer（18080）→ CNB（制品仓里该 run 分支上的
-`<name>/` 目录）→ Forgejo artifact API。CNB 是跨机器、跨 run 都能用的那一层，
-大文件也走它，不要改回让每个 job 自己往 Forgejo 传。
+查找顺序：`/ci` 卷 → EasyTier peer（18080）→ Codeberg（制品仓里该 run 的
+`run-<run_id>` release，每个产物一个 `<name>.zip`）→ Forgejo artifact API。
+Codeberg 是跨机器、跨 run 都能用的那一层，大文件也走它，不要改回让每个 job
+自己往 Forgejo 传。
 
-制品仓（`CNB_ARTIFACT_REPO`）与发布仓（`CNB_RAW_REPO`）分开。制品仓里
-**一次 run 一个分支**（`run-<run_id>`），每个产物是分支下的一个目录，目录里的
-`manifest.json` 列出文件；完全没有 release。旧仓库就是因为每次构建都新建一个
-release 又从来不清，被判成 release 滥用。`ci_artifact_cnb_prune` 每个 run 首次
-发布成功后，把第 6 个及更早的 run 的分支整个删掉，上限由 `CI_ARTIFACT_KEEP_RUNS`
-控制（默认 5），正在清的那个 run 永远不删。删分支同时让这些文件变成不可达对象，
-不会在历史里越堆越大。所以只保证最近 5 次 run 能跨机器/跨 run 取回，更早的
-只剩产出它的那台机器的 `/ci`。
+制品仓（`CODEBERG_ARTIFACT_REPO`）与发布仓（`CODEBERG_REPO`）分开。制品仓里
+**一次 run 一个 release**（tag `run-<run_id>`），每个产物是里面一个 zip；一次
+上传成功后 `ci_artifact_remote_prune` 把更早 run 的 release 连 tag 一起删掉，
+保留次数由 `CI_ARTIFACT_KEEP_RUNS` 控制（默认 2，约 240 MiB）。Codeberg 说明
+附件超过约 1.5 GiB 要先申请配额，所以这里刻意留得很少；更早的 run 只剩产出它
+那台机器的 `/ci`。
 
-上传不需要先下载已有产物：拉取时用 `--filter=blob:none`，只取树对象，再只推自己
-新增的文件。
+上传不再是 git 推分支：一个产物一次 API 上传，zip 里保留目录结构（release
+资产名是扁平的，放不下子目录）。
 
-产物就留在 CNB 上，不再回传到 Forgejo：job summary 里的下载链接直接指
-`https://cnb.cool/<artifact-repo>/-/git/raw/run-<run_id>/<name>/<file>`，
-`manager-ci`（main）/ `manager-dev`（dev）改为独立分支上的 `manifest.json` 与
-`apks/` 文件，`cnb-raw-publish.sh` 每次覆盖整个分支快照，旧 APK 不会残留；
-分支各自发布，互不覆盖，也不再创建 release。
+产物就留在 Codeberg 的 release 上，不再回传到 Forgejo：job summary 里的下载
+链接直接指 `https://codeberg.org/<repo>/releases/download/<tag>/<file>`。
+`manager-ci`（main）/ `manager-dev`（dev）是发布仓里两个固定的 prerelease，
+`codeberg-release.sh` 每次覆盖它们的资产，旧 APK 不会残留；tag 发布用 tag 名
+建一个正式 release，`releases/latest` 自然就是最新正式版，不再需要 stable 清单。
 Forgejo 上只保留 release 的标题和正文（管理器要解析版本号）。
 
 约定：
@@ -173,7 +172,7 @@ Forgejo 上只保留 release 的标题和正文（管理器要解析版本号）
   `sukisu-lkm-aarch64-android14-6.1`、`sukisu-ksud-aarch64-linux-android`、
   `sukisu-manager`；
 - 下载目录统一 `artifacts/`，文件名即 artifact 内的相对路径；
-- 新增产物不需要改任何工作流：`ci_artifact_put` 会归档到 CNB，summary 里的
+- 新增产物不需要改任何工作流：`ci_artifact_put` 会归档到 Codeberg，summary 里的
   链接自动生效（在 job 里调 `ci_summary_artifacts <name>...`）。
 - 跨 run 用 `ci_download_artifact NAME DEST RUN_ID`（Forgejo 自带 action 不支持跨 run）。
 
@@ -294,8 +293,8 @@ repos:
 | 子模块拉不下来 | `git submodule set-url` 改成实例上的镜像 |
 | 步骤名显示 `./.ci-actions/...` | 给每个 `uses:` 步骤写 `name` |
 | 上传 401 | 用对权限的令牌；内置 `GITHUB_TOKEN` 没有 package 权限 |
-| 跨 runner 找不到产物 | 用 `ci_artifact_put`（经 CNB 中转），不要只写 `/ci` |
-| 产物下载链接 404 | 链接指向 `ci-artifacts` release 里的 `<run_id>__<name>.tar.gz`；先确认这个 job 的 `ci_artifact_put` 真的成功了。若是很久以前的 run，它的 asset 已被 `ci_artifact_cnb_prune` 按保留策略删掉，只能在产出它的机器 `/ci` 上找 |
+| 跨 runner 找不到产物 | 用 `ci_artifact_put`（经 Codeberg release 中转），不要只写 `/ci` |
+| 产物下载链接 404 | 链接指向制品仓 `run-<run_id>` release 里的 `<name>.zip`；先确认这个 job 的 `ci_artifact_put` 真的成功了。若是更早的 run，它的 release 已被 `ci_artifact_remote_prune` 按保留策略删掉，只能在产出它的机器 `/ci` 上找 |
 | 日志暴露令牌 | 令牌相关命令前后 `set +x` / `set -x` |
 | 任务被分到哪台机器 | 标签相同的 runner 先到先得，没有负载均衡配置 |
 

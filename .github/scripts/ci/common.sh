@@ -17,35 +17,38 @@ fi
 
 CI_REMOTE="${CI_REMOTE:-https://git.zako.shirkneko.top:20004}"
 CI_ARTIFACT_ROOT="${CI_ARTIFACT_ROOT:-/ci/runs/${GITHUB_RUN_ID:-local}}"
-# CNB carries artifacts between runners. /ci only exists on the host that wrote
-# the file, and the Forgejo artifact API is the slow endpoint, so every artifact
-# is published as ordinary files: one branch per run (`run-<run_id>`), one
-# directory per artifact. A download is a raw URL, pruning a run is deleting its
-# branch, and no CNB release is created anywhere.
+# Codeberg carries artifacts between runners. /ci only exists on the host that
+# wrote the file, and the Forgejo artifact API is the slow endpoint, so every
+# artifact is also published as the asset of one release per run
+# (`run-<run_id>`): one zip per artifact, a download is a plain release URL,
+# and pruning a run is deleting its release.
 #
-# The files live in their own repository (CNB_ARTIFACT_REPO) so the repository
-# the manager reads only holds published builds. Branches keep the traffic
-# invisible to the release API, which is what got the old `sukisu-result`
-# repository removed.
-CI_ARTIFACT_CNB_BRANCH_PREFIX="${CI_ARTIFACT_CNB_BRANCH_PREFIX:-run-}"
-CI_ARTIFACT_KEEP_RUNS="${CI_ARTIFACT_KEEP_RUNS:-5}"
+# The files live in their own repository (CODEBERG_ARTIFACT_REPO) so the
+# repository the manager reads only holds published builds. Releases are what
+# Codeberg expects binaries in -- branch commits were what got the CNB
+# repositories removed.
+CI_ARTIFACT_TAG_PREFIX="${CI_ARTIFACT_TAG_PREFIX:-run-}"
+# Codeberg asks projects that go past ~1.5 GiB of attachments to file a
+# resource request first, and an artifact release of a full build is ~120 MiB,
+# so only the newest few runs are kept.
+CI_ARTIFACT_KEEP_RUNS="${CI_ARTIFACT_KEEP_RUNS:-2}"
 
-# The CNB file helpers live in cnb-raw-git.sh. Prefer the directory this file
+# The Codeberg helpers live in codeberg.sh. Prefer the directory this file
 # lives in (BASH_SOURCE), then the workspace, so sourcing works from any cwd and
 # from a step script that was written to a temp path.
 CI_SCRIPTS_DIR=""
 if [ -n "${BASH_VERSION:-}" ]; then
 	eval 'CI_SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)"'
 fi
-if [ -n "$CI_SCRIPTS_DIR" ] && [ -f "${CI_SCRIPTS_DIR}/cnb-raw-git.sh" ]; then
+if [ -n "$CI_SCRIPTS_DIR" ] && [ -f "${CI_SCRIPTS_DIR}/codeberg.sh" ]; then
 	# shellcheck disable=SC1091  # computed path; the library is checked on its own
-	. "${CI_SCRIPTS_DIR}/cnb-raw-git.sh"
-elif [ -f "${GITHUB_WORKSPACE:-.}/.github/scripts/ci/cnb-raw-git.sh" ]; then
+	. "${CI_SCRIPTS_DIR}/codeberg.sh"
+elif [ -f "${GITHUB_WORKSPACE:-.}/.github/scripts/ci/codeberg.sh" ]; then
 	CI_SCRIPTS_DIR="${GITHUB_WORKSPACE:-.}/.github/scripts/ci"
 	# shellcheck disable=SC1091
-	. "${CI_SCRIPTS_DIR}/cnb-raw-git.sh"
+	. "${CI_SCRIPTS_DIR}/codeberg.sh"
 else
-	echo "common.sh: cnb-raw-git.sh not found next to the script or in \$GITHUB_WORKSPACE" >&2
+	echo "common.sh: codeberg.sh not found next to the script or in \$GITHUB_WORKSPACE" >&2
 	exit 1
 fi
 
@@ -135,120 +138,137 @@ ci_artifact_put() {
 	done
 	ci_artifact_manifest "$dest"
 	echo "stored artifact ${name} in ${dest}"
-	ci_artifact_cnb_put "$name" "$dest"
+	ci_artifact_remote_put "$name" "$dest"
 }
 
-# ci_artifact_cnb_repo
-#   The repository that holds the archives, separate from CNB_RAW_REPO (published
-#   builds). Splitting them keeps the repository the manager reads free of CI
-#   traffic, and keeps the archives away from the publishing token's channel.
-ci_artifact_cnb_repo() {
-	printf '%s\n' "${CNB_ARTIFACT_REPO:-sukisu-nova/artifacts}"
+# ci_artifact_remote_tag [RUN_ID]
+#   One release per run, named after the run id so the age of a release is
+#   visible without reading it and pruning a run is deleting one tag.
+ci_artifact_remote_tag() {
+	printf '%s%s\n' "$CI_ARTIFACT_TAG_PREFIX" "${1:-${GITHUB_RUN_ID:-local}}"
 }
 
-# ci_artifact_cnb_branch [RUN_ID]
-#   One branch per run, named after the run id so the age of a branch is visible
-#   without reading it. A branch is a complete snapshot, so replacing an artifact
-#   is a new commit and dropping a run is deleting the branch.
-ci_artifact_cnb_branch() {
-	printf '%s%s\n' "$CI_ARTIFACT_CNB_BRANCH_PREFIX" "${1:-${GITHUB_RUN_ID:-local}}"
-}
-
-# ci_artifact_cnb_enabled
-#   Write access to the artifact repository. CNB_ARTIFACT_TOKEN wins so the
-#   archive repository can use its own account; the publication token is the
+# ci_artifact_remote_enabled
+#   Write access to the transport repository. CODEBERG_ARTIFACT_TOKEN wins so
+#   the archives can use their own account; the publication token is the
 #   fallback.
-ci_artifact_cnb_enabled() {
-	[ -n "$(cnb_raw_token)" ]
+ci_artifact_remote_enabled() {
+	[ -n "$(cb_artifact_token)" ]
 }
 
-# ci_artifact_cnb_put NAME DIR
-#   Publishes DIR as `<name>/` on this run's branch. A missing token or a CNB
-#   outage only warns: this host still has the /ci copy, and the workflows fall
-#   back to the Forgejo artifact API.
-ci_artifact_cnb_put() {
-	local name="$1" dir="$2" repo branch work
-	if ! ci_artifact_cnb_enabled; then
-		echo "artifact ${name}: no CNB token, keeping it on /ci only" >&2
+# ci_artifact_remote_release
+#   The id of this run's release, created on first use. The id is cached under
+#   the run directory: every producer job uploads one artifact, and each of them
+#   would otherwise create-or-fetch the same release.
+ci_artifact_remote_release() {
+	local cache="${CI_ARTIFACT_ROOT}/.codeberg-release" id
+	if [ -s "$cache" ]; then
+		cat "$cache"
 		return 0
 	fi
-	repo="$(ci_artifact_cnb_repo)"
-	branch="$(ci_artifact_cnb_branch)"
-	# The manifest is what the download side follows, so it is regenerated here
-	# rather than trusted to exist: a caller that writes the directory itself
-	# would otherwise publish files nobody can discover.
-	ci_artifact_manifest "$dir"
+	cb_use_artifact_token
+	id="$(cb_release_ensure "$(ci_artifact_remote_tag)" \
+		"run ${GITHUB_RUN_ID:-local}" "" true main "$(cb_artifact_repo)")" || return 1
+	printf '%s\n' "$id" >"$cache"
+	printf '%s\n' "$id"
+}
+
+# ci_artifact_remote_put NAME DIR
+#   Publishes DIR as `<name>.zip` on this run's release. A missing token or a
+#   Codeberg outage only warns: this host still has the /ci copy, and the
+#   workflows fall back to the Forgejo artifact API.
+#
+#   One zip per artifact instead of a file per asset: a job uploads one request
+#   instead of dozens, and the archive keeps the directory layout the flat
+#   release assets cannot.
+ci_artifact_remote_put() {
+	local name="$1" dir="$2" repo work zip id
+	if ! ci_artifact_remote_enabled; then
+		echo "artifact ${name}: no Codeberg token, keeping it on /ci only" >&2
+		return 0
+	fi
+	repo="$(cb_artifact_repo)"
 	work="$(mktemp -d)"
-	if ! cnb_raw_git_init "$work" "$repo"; then
-		echo "artifact ${name}: cannot prepare the CNB checkout" >&2
+	zip="${work}/${name}.zip"
+	# -X drops the per-file metadata; the payloads are already compressed, so
+	# the archive is a container, not a size win.
+	if ! (cd "$dir" && zip -qr -X "$zip" .); then
+		echo "artifact ${name}: cannot zip ${dir}" >&2
 		rm -rf "$work" 2>/dev/null || true
 		return 0
 	fi
-	mkdir -p "${work}/${name}"
-	cp -a "$dir"/. "${work}/${name}"/
-	if cnb_raw_git_publish "$work" "$branch" "$name" \
-		"artifact ${name} (run ${GITHUB_RUN_ID:-local})"; then
-		echo "artifact ${name} archived on CNB (${repo} ${branch}/${name})"
-		ci_artifact_cnb_prune_once
-	else
-		echo "artifact ${name}: CNB upload failed, keeping the /ci copy only" >&2
+	if ! id="$(ci_artifact_remote_release)"; then
+		echo "artifact ${name}: no release for this run on Codeberg" >&2
+		rm -rf "$work" 2>/dev/null || true
+		return 0
 	fi
-	rm -rf "$work" "${work}-askpass" 2>/dev/null || true
+	if cb_release_drop_asset "$id" "${name}.zip" "$repo" &&
+		cb_release_upload "$id" "$zip" "$repo"; then
+		echo "artifact ${name} archived on Codeberg (${repo} $(ci_artifact_remote_tag)/${name}.zip)"
+		ci_artifact_remote_prune_once
+	else
+		echo "artifact ${name}: Codeberg upload failed, keeping the /ci copy only" >&2
+	fi
+	rm -rf "$work" 2>/dev/null || true
 	return 0
 }
 
-# ci_artifact_cnb_prune
-#   Deletes the branches of every run older than the newest CI_ARTIFACT_KEEP_RUNS.
-#   The run id in the branch name decides the order. The run doing the pruning is
-#   never a candidate: a run can be far down the id order while still uploading,
-#   and deleting its branch mid-run would strand the files the other jobs are
-#   about to publish.
-ci_artifact_cnb_prune() {
+# ci_artifact_remote_prune
+#   Deletes the releases of every run older than the newest
+#   CI_ARTIFACT_KEEP_RUNS. The run id in the tag decides the order. The run
+#   doing the pruning is never a candidate: a run can be far down the id order
+#   while still uploading, and deleting its release mid-run would strand the
+#   files the other jobs are about to publish.
+ci_artifact_remote_prune() {
 	local repo keep current ids drops id
-	repo="$(ci_artifact_cnb_repo)"
-	keep="${CI_ARTIFACT_KEEP_RUNS:-5}"
+	repo="$(cb_artifact_repo)"
+	keep="${CI_ARTIFACT_KEEP_RUNS:-2}"
 	case "$keep" in
-	'' | *[!0-9]*) keep=5 ;;
+	'' | *[!0-9]*) keep=2 ;;
 	esac
 	[ "$keep" -gt 0 ] || return 0
+	cb_use_artifact_token
 	current="${GITHUB_RUN_ID:-local}"
-	ids="$(cnb_raw_branch_list "$repo" |
-		sed -n "s/^${CI_ARTIFACT_CNB_BRANCH_PREFIX}//p" |
+	ids="$(cb_release_tags "$repo" |
+		sed -n "s/^${CI_ARTIFACT_TAG_PREFIX}//p" |
 		grep '^[0-9][0-9]*$' |
 		sort -nr -u)" || true
 	[ -n "$ids" ] || return 0
 	drops="$(printf '%s\n' "$ids" | tail -n +$((keep + 1)) | grep -vx "$current")" || true
 	for id in $drops; do
-		echo "cnb: pruning artifact branch $(ci_artifact_cnb_branch "$id") (keeping ${keep} runs)" >&2
-		cnb_raw_branch_delete "$(ci_artifact_cnb_branch "$id")" "$repo" || true
+		echo "codeberg: pruning artifact release $(ci_artifact_remote_tag "$id") (keeping ${keep} runs)" >&2
+		cb_release_delete "$(ci_artifact_remote_tag "$id")" "$repo" || true
 	done
 	return 0
 }
 
-# ci_artifact_cnb_prune_once
-#   ci_artifact_cnb_prune, at most once per run per runner: every producer job
-#   archives, and each of them would otherwise list the repository's branches
-#   again. /ci is per host, so this is per host as well, and concurrent prunes
-#   only target the same aged branches (deletion is idempotent).
-ci_artifact_cnb_prune_once() {
-	local marker="${CI_ARTIFACT_ROOT}/.cnb-prune.done"
+# ci_artifact_remote_prune_once
+#   ci_artifact_remote_prune, at most once per run per runner: every producer
+#   job archives, and each of them would otherwise list the repository's
+#   releases again. /ci is per host, so this is per host as well, and
+#   concurrent prunes only target the same aged releases (deletion is
+#   idempotent).
+ci_artifact_remote_prune_once() {
+	local marker="${CI_ARTIFACT_ROOT}/.codeberg-prune.done"
 	if ! mkdir "$marker" 2>/dev/null; then
 		return 0
 	fi
-	ci_artifact_cnb_prune || true
+	ci_artifact_remote_prune || true
 }
 
 # ci_artifact_names RUN_ID
-#   One artifact name per line: everything CNB holds for the run, merged with
-#   this host's /ci tree. Both are needed -- a producer that could not reach CNB
-#   leaves its artifact only on its own host, and a consumer on another host only
-#   sees the CNB copy. Only /ci entries with a manifest.json count, which excludes
-#   the `manager-ci/<sha>` tree. The Forgejo API is the last resort.
+#   One artifact name per line: everything the run's Codeberg release holds,
+#   merged with this host's /ci tree. Both are needed -- a producer that could
+#   not reach Codeberg leaves its artifact only on its own host, and a consumer
+#   on another host only sees the Codeberg copy. Only /ci entries with a
+#   manifest.json count, which excludes the `manager-ci/<sha>` tree. The Forgejo
+#   API is the last resort.
 ci_artifact_names() {
 	local run_id="${1:-${GITHUB_RUN_ID:-0}}" names="" local_dir entry
-	if ci_artifact_cnb_enabled; then
-		names="$(cnb_raw_list_dirs "$(ci_artifact_cnb_repo)" "$(ci_artifact_cnb_branch "$run_id")" |
-			sed '/^$/d' | sort -u)"
+	if ci_artifact_remote_enabled; then
+		cb_use_artifact_token
+		names="$(cb_release_asset_names "$(ci_artifact_remote_tag "$run_id")" "$(cb_artifact_repo)" |
+			sed -n 's/\.zip$//p' | sed '/^$/d' | sort -u)"
 	fi
 	local_dir="/ci/runs/${run_id}"
 	if [ -d "$local_dir" ]; then
@@ -281,8 +301,8 @@ ci_artifact_names() {
 
 # ci_download_artifact NAME DEST [RUN_ID]
 #   Fetch one artifact into DEST, cheapest source first: this host's /ci copy,
-#   the EasyTier peer, CNB (works across hosts *and* runs), then the Forgejo
-#   artifact API.
+#   the EasyTier peer, the run's Codeberg release (works across hosts *and*
+#   runs), then the Forgejo artifact API.
 ci_download_artifact() {
 	local name="$1"
 	local dest="$2"
@@ -335,45 +355,28 @@ ci_download_artifact() {
 	done
 	rm -f "$manifest"
 
-	# CNB: the path that works across hosts and across runs. The run's branch
-	# carries one directory per artifact and manifest.json lists its files, so the
-	# transfer is plain anonymous downloads and keeps the directory layout the
-	# peer transfer cannot.
-	local cnb_repo cnb_branch base manifest files file ok
-	cnb_repo="$(ci_artifact_cnb_repo)"
-	cnb_branch="$(ci_artifact_cnb_branch "$run_id")"
-	base="$(cnb_raw_url "$cnb_repo" "$cnb_branch" "$name")"
-	manifest="$(mktemp)"
-	if curl -fsS -L --retry 3 --retry-all-errors --retry-delay 2 \
-		--connect-timeout 10 --max-time 120 -o "$manifest" "${base}/manifest.json" 2>/dev/null; then
-		files="$(jq -r '.files[]?' "$manifest" 2>/dev/null | tr -d '\r' || true)"
-		ok=1
-		if [ -z "$files" ]; then
-			ok=0
-		fi
-		for file in $files; do
-			case "$file" in
-			'' | /* | .. | ../* | */.. | */../*)
-				echo "artifact ${name}: refusing unsafe file name ${file}" >&2
-				ok=0
-				break
-				;;
-			esac
-			mkdir -p "${dest}/$(dirname "$file")"
-			if ! curl -fL --retry 3 --retry-all-errors --retry-delay 2 \
-				--connect-timeout 10 --max-time 1800 --progress-bar \
-				-o "${dest}/${file}" "${base}/$(printf '%s' "$file" | sed 's/ /%20/g')"; then
-				ok=0
-				break
+	# Codeberg: the path that works across hosts and across runs. The artifact
+	# was uploaded as one zip named after the artifact, so this is a single
+	# anonymous download and unzip -- and the archive keeps the directory layout
+	# the peer transfer cannot.
+	if ci_artifact_remote_enabled; then
+		local tag url zip
+		tag="$(ci_artifact_remote_tag "$run_id")"
+		url="$(cb_asset_url "$tag" "${name}.zip" "$(cb_artifact_repo)")"
+		zip="$(mktemp)"
+		if curl -fL --retry 3 --retry-all-errors --retry-delay 2 \
+			--connect-timeout 10 --max-time 1800 --progress-bar \
+			-o "$zip" "$url" 2>/dev/null; then
+			mkdir -p "$dest"
+			if unzip -q -o "$zip" -d "$dest"; then
+				rm -f "$zip"
+				echo "artifact ${name} downloaded from Codeberg (${tag}/${name}.zip)"
+				return 0
 			fi
-		done
-		if [ "$ok" = 1 ]; then
-			rm -f "$manifest"
-			echo "artifact ${name} downloaded from CNB (${cnb_repo} ${cnb_branch}/${name})"
-			return 0
+			echo "artifact ${name}: ${zip} is not a readable archive" >&2
 		fi
+		rm -f "$zip"
 	fi
-	rm -f "$manifest"
 
 	local token="${TOKEN:-${GITHUB_TOKEN:-}}"
 	[ -n "$token" ] || {
@@ -430,66 +433,28 @@ ci_download_all_artifacts() {
 	done
 }
 
-# ci_cnb_link_base [REPO]
-#   The CNB download prefix for REPO (default: the publication repository), with
-#   the account name percent-encoded by one character.
-#
-#   The runner masks every occurrence of a secret value in job output -- on this
-#   instance that value is the account name, so a plain
-#   `cnb.cool/<owner>/...` link reaches the summary as `cnb.cool/***/...`.
-#   Encoding one character of the owner keeps the URL valid (CNB decodes it,
-#   verified) and no longer matches the masker.
-ci_cnb_link_base() {
-	local source owner repo first rest hex
-	source="${1:-${CNB_RAW_REPO:-sukisu-nova/Release}}"
-	owner="${source%%/*}"
-	repo="${source#*/}"
-	first="${owner%"${owner#?}"}"
-	rest="${owner#?}"
-	hex="$(printf '%s' "$first" | od -An -tx1 | tr -d ' \n')"
-	[ -n "$hex" ] || {
-		printf '%s/%s\n' "${CNB_WEB:-https://cnb.cool}" "$owner/$repo"
-		return 0
-	}
-	printf '%s/%%%s%s/%s\n' "${CNB_WEB:-https://cnb.cool}" "$hex" "$rest" "$repo"
-}
-
 # ci_summary_artifacts NAME...
-#   Job Summary: one row per file with its raw download URL. The files live on
-#   this run's branch of the archive repository, so a link resolves as soon as
-#   the producer published it; nothing is copied back to Forgejo.
+#   Job Summary: one row per artifact with its download URL. The artifact lives
+#   on this run's Codeberg release as `<name>.zip`, so a link resolves as soon
+#   as the producer published it; nothing is copied back to Forgejo.
 ci_summary_artifacts() {
 	local summary="${FORGEJO_STEP_SUMMARY:-${GITHUB_STEP_SUMMARY:-}}"
 	[ -n "$summary" ] || return 0
-	local name base="" dir file rel size list
-	if ci_artifact_cnb_enabled; then
-		base="$(ci_cnb_link_base "$(ci_artifact_cnb_repo)")/-/git/raw/$(ci_artifact_cnb_branch)"
+	local base="" name dir size
+	if ci_artifact_remote_enabled; then
+		base="$(cb_web)/$(cb_artifact_repo)/releases/download/$(ci_artifact_remote_tag)"
 	fi
 	{
 		echo "## 构建产物"
 		echo
 		if [ -n "$base" ]; then
-			echo "| Artifact | 文件 | 大小 | 下载 |"
-			echo "| --- | --- | --- | --- |"
+			echo "| Artifact | 大小 | 下载 |"
+			echo "| --- | --- | --- |"
 			for name in "$@"; do
 				dir="${CI_ARTIFACT_ROOT}/${name}"
-				list="$(mktemp)"
-				if [ -d "$dir" ]; then
-					find "$dir" -type f ! -name manifest.json | sort >"$list"
-				fi
-				if [ -s "$list" ]; then
-					while IFS= read -r file; do
-						[ -n "$file" ] || continue
-						rel="${file#"$dir"/}"
-						size="$(du -h "$file" 2>/dev/null | cut -f1)"
-						echo "| \`${name}\` | \`${rel}\` | ${size:-?} | [下载](${base}/${name}/${rel}) |"
-					done <"$list"
-				else
-					# The producer runs this step, but a rerun may not; the manifest
-					# is always there and lists the same files.
-					echo "| \`${name}\` | | | [清单](${base}/${name}/manifest.json) |"
-				fi
-				rm -f "$list"
+				size="?"
+				[ -d "$dir" ] && size="$(du -sh "$dir" 2>/dev/null | cut -f1)"
+				echo "| \`${name}\` | ${size:-?} | [下载](${base}/${name}.zip) |"
 			done
 		else
 			echo "| Artifact |"
@@ -498,64 +463,32 @@ ci_summary_artifacts() {
 				echo "| \`${name}\` |"
 			done
 			echo
-			echo "> 本次运行的产物只归档在 \`/ci\` 上（没有 CNB token）。"
+			echo "> 本次运行的产物只归档在 \`/ci\` 上（没有 Codeberg token）。"
 		fi
 	} >> "$summary"
 }
 
-# ci_summary_raw TITLE BRANCH PATH...
-#   Job Summary for a rolling channel published as ordinary files: the links
-#   point at `apks/<file>` on BRANCH in the raw repository. cnb-raw-publish.sh
-#   writes the same files and branch, so a link resolves as soon as the step
-#   finished.
-ci_summary_raw() {
-	local title="$1" branch="$2"
+# ci_summary_release TITLE TAG PATH...
+#   Job Summary for a published release: every file is an asset of TAG, so the
+#   links are the release download URLs. A directory is flattened the same way
+#   codeberg-release.sh names its assets (by basename).
+ci_summary_release() {
+	local title="$1" tag="$2"
 	shift 2
 	local summary="${FORGEJO_STEP_SUMMARY:-${GITHUB_STEP_SUMMARY:-}}"
 	[ -n "$summary" ] || return 0
-	local base="" file name size
-	if ci_artifact_cnb_enabled; then
-		base="$(ci_cnb_link_base "${CNB_RAW_REPO:-sukisu-nova/Release}")/-/git/raw/${branch}/apks"
-	fi
-	{
-		echo "## ${title}"
-		echo
-		if [ -n "$base" ]; then
-			echo "| 文件 | 大小 | 下载 |"
-			echo "| --- | --- | --- |"
-			for file in "$@"; do
-				name="$(basename "$file")"
-				size="$(du -h "$file" 2>/dev/null | cut -f1)"
-				echo "| \`${name}\` | ${size:-?} | [下载](${base}/${name}) |"
-			done
-			echo
-			echo "> 分支 \`${GITHUB_REF_NAME:-unknown}\` · 提交 \`${GITHUB_SHA:-unknown}\` · 已签名，可直接覆盖安装。"
-		else
-			echo "| 文件 |"
-			echo "| --- |"
-			for file in "$@"; do
-				echo "| \`$(basename "$file")\` |"
-			done
-			echo
-			echo "> 没有 CNB token，产物只留在 runner 的 \`/ci\` 上。"
-		fi
-	} >> "$summary"
-}
-
-# ci_summary_raw_tree TITLE BRANCH DIR
-#   Job Summary for a whole directory published as raw files. The tree keeps
-#   subdirectories (lkm/, ksud/, ksuinit/) that the flat rolling summary does
-#   not have.
-ci_summary_raw_tree() {
-	local title="$1" branch="$2" dir="$3"
-	local summary="${FORGEJO_STEP_SUMMARY:-${GITHUB_STEP_SUMMARY:-}}"
-	[ -n "$summary" ] || return 0
-	local base="" file rel size list
-	if ci_artifact_cnb_enabled; then
-		base="$(ci_cnb_link_base "${CNB_RAW_REPO:-sukisu-nova/Release}")/-/git/raw/${branch}/apks"
+	local base="" path file name size list
+	if [ -n "$(cb_token)" ]; then
+		base="$(cb_web)/$(cb_repo)/releases/download/${tag}"
 	fi
 	list="$(mktemp)"
-	find "$dir" -type f | sort >"$list"
+	for path in "$@"; do
+		if [ -d "$path" ]; then
+			find "$path" -type f ! -name notes.md | sort >>"$list"
+		else
+			printf '%s\n' "$path" >>"$list"
+		fi
+	done
 	{
 		echo "## ${title}"
 		echo
@@ -564,16 +497,16 @@ ci_summary_raw_tree() {
 			echo "| --- | --- | --- |"
 			while IFS= read -r file; do
 				[ -n "$file" ] || continue
-				rel="${file#"$dir"/}"
+				name="$(basename "$file")"
 				size="$(du -h "$file" 2>/dev/null | cut -f1)"
-				echo "| \`${rel}\` | ${size:-?} | [下载](${base}/${rel}) |"
+				echo "| \`${name}\` | ${size:-?} | [下载](${base}/${name}) |"
 			done <"$list"
 		else
 			echo "| 文件 |"
 			echo "| --- |"
 			while IFS= read -r file; do
 				[ -n "$file" ] || continue
-				echo "| \`${file#"$dir"/}\` |"
+				echo "| \`$(basename "$file")\` |"
 			done <"$list"
 		fi
 	} >> "$summary"

@@ -55,10 +55,10 @@ jobs:
       EXPECTED_HASH: ${{ inputs.expected_hash }}
       KSU_VERSION_CODE: ${{ inputs.version_code }}
       RELEASE_BUILD: ${{ inputs.release_build }}
-      # Artifacts travel through CNB; without a token they stay on /ci only.
-      CNB_TOKEN: ${{ secrets.CNB_TOKEN }}
-      CNB_ARTIFACT_REPO: ${{ vars.CNB_ARTIFACT_REPO || 'sukisu-nova/artifacts' }}
-      CNB_ARTIFACT_TOKEN: ${{ secrets.CNB_ARTIFACT_TOKEN || secrets.CNB_RAW_TOKEN || secrets.CNB_TOKEN }}
+      # Artifacts travel through Codeberg; without a token they stay on /ci only.
+      CODEBERG_TOKEN: ${{ secrets.CODEBERG_TOKEN }}
+      CODEBERG_ARTIFACT_REPO: ${{ vars.CODEBERG_ARTIFACT_REPO || 'zako_nya/SukiSU-CI' }}
+      CODEBERG_ARTIFACT_TOKEN: ${{ secrets.CODEBERG_ARTIFACT_TOKEN || secrets.CODEBERG_TOKEN }}
 
     steps:
       - name: Checkout
@@ -222,8 +222,8 @@ jobs:
           ci_artifact_put "x86_64-${KMI}-lkm" \
             "${GITHUB_WORKSPACE}/out/x86_64/${KMI}_kernelsu.ko"
 
-      # The job summary links straight at the CNB archive ci_artifact_put wrote;
-      # nothing is copied back to Forgejo.
+      # The job summary links straight at the Codeberg release ci_artifact_put
+      # wrote; nothing is copied back to Forgejo.
 
       - name: Write the job summary
         run: |

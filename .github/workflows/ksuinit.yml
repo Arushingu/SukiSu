@@ -22,10 +22,10 @@ jobs:
       RUSTUP_HOME: /usr/local/rustup
       # Same reason as MAKEFLAGS in ddk-lkm: cap per-job parallelism.
       CARGO_BUILD_JOBS: "6"
-      # Artifacts travel through CNB; without a token they stay on /ci only.
-      CNB_TOKEN: ${{ secrets.CNB_TOKEN }}
-      CNB_ARTIFACT_REPO: ${{ vars.CNB_ARTIFACT_REPO || 'sukisu-nova/artifacts' }}
-      CNB_ARTIFACT_TOKEN: ${{ secrets.CNB_ARTIFACT_TOKEN || secrets.CNB_RAW_TOKEN || secrets.CNB_TOKEN }}
+      # Artifacts travel through Codeberg; without a token they stay on /ci only.
+      CODEBERG_TOKEN: ${{ secrets.CODEBERG_TOKEN }}
+      CODEBERG_ARTIFACT_REPO: ${{ vars.CODEBERG_ARTIFACT_REPO || 'zako_nya/SukiSU-CI' }}
+      CODEBERG_ARTIFACT_TOKEN: ${{ secrets.CODEBERG_ARTIFACT_TOKEN || secrets.CODEBERG_TOKEN }}
     steps:
       - name: Checkout
         env:

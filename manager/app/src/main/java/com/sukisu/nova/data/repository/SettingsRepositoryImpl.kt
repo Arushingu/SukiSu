@@ -454,7 +454,8 @@ class SettingsRepositoryImpl : SettingsRepository {
             null -> UpdateSourceDefaults.DEFAULT_ID
             PIN_AUTO -> ""
             // Legacy builds stored an empty string for "no pin"; treat that as
-            // default preference so CNB is still preferred after upgrading.
+            // default preference so the built-in source is still preferred
+            // after upgrading.
             else -> raw.ifBlank { UpdateSourceDefaults.DEFAULT_ID }
         }
         set(value) = prefs.edit {

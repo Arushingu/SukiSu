@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Point a Forgejo release page at its CNB assets, and drop any stale copies.
+# Point a Forgejo release page at its Codeberg assets, and drop any stale copies.
 #
 # No build bytes pass through the tunnel any more: the release body carries one
-# CNB link and the files stay on CNB. The title is what the manager parses its
-# version from, so a title that does not match afterwards is a hard failure, as
-# is any asset left behind.
+# Codeberg link and the files stay there. The title is what the manager parses
+# its version from, so a title that does not match afterwards is a hard failure,
+# as is any asset left behind.
 #
 # Env: API_TOKEN RELEASE_TAG RELEASE_NAME RELEASE_BODY RELEASE_PRERELEASE
 #      GITHUB_REPOSITORY GITHUB_SHA

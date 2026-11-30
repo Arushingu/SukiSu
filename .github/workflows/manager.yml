@@ -62,10 +62,10 @@ jobs:
 
     env:
       GRADLE_USER_HOME: /ci/tools/gradle
-      # Artifacts travel through CNB; without a token they stay on /ci only.
-      CNB_TOKEN: ${{ secrets.CNB_TOKEN }}
-      CNB_ARTIFACT_REPO: ${{ vars.CNB_ARTIFACT_REPO || 'sukisu-nova/artifacts' }}
-      CNB_ARTIFACT_TOKEN: ${{ secrets.CNB_ARTIFACT_TOKEN || secrets.CNB_RAW_TOKEN || secrets.CNB_TOKEN }}
+      # Artifacts travel through Codeberg; without a token they stay on /ci only.
+      CODEBERG_TOKEN: ${{ secrets.CODEBERG_TOKEN }}
+      CODEBERG_ARTIFACT_REPO: ${{ vars.CODEBERG_ARTIFACT_REPO || 'zako_nya/SukiSU-CI' }}
+      CODEBERG_ARTIFACT_TOKEN: ${{ secrets.CODEBERG_ARTIFACT_TOKEN || secrets.CODEBERG_TOKEN }}
       # The KPM tools live in a different repository (SukiSU_KernelPatch_patch)
       # than the one this job builds. Forgejo's built-in GITHUB_TOKEN is an
       # Actions task token bound to *this* repository: for any other one the API
@@ -288,8 +288,8 @@ jobs:
       # Upload un-repacked APK
       # --------------------------------------------------------
 
-      # The job summary links straight at the CNB archive ci_artifact_put writes;
-      # nothing is copied back to Forgejo.
+      # The job summary links straight at the Codeberg release ci_artifact_put
+      # writes; nothing is copied back to Forgejo.
       - name: Store the Gradle APK for LAN handoff
         run: |
           set -eux
@@ -322,10 +322,10 @@ jobs:
     runs-on: android
 
     env:
-      # Artifacts travel through CNB; without a token they stay on /ci only.
-      CNB_TOKEN: ${{ secrets.CNB_TOKEN }}
-      CNB_ARTIFACT_REPO: ${{ vars.CNB_ARTIFACT_REPO || 'sukisu-nova/artifacts' }}
-      CNB_ARTIFACT_TOKEN: ${{ secrets.CNB_ARTIFACT_TOKEN || secrets.CNB_RAW_TOKEN || secrets.CNB_TOKEN }}
+      # Artifacts travel through Codeberg; without a token they stay on /ci only.
+      CODEBERG_TOKEN: ${{ secrets.CODEBERG_TOKEN }}
+      CODEBERG_ARTIFACT_REPO: ${{ vars.CODEBERG_ARTIFACT_REPO || 'zako_nya/SukiSU-CI' }}
+      CODEBERG_ARTIFACT_TOKEN: ${{ secrets.CODEBERG_ARTIFACT_TOKEN || secrets.CODEBERG_TOKEN }}
 
     steps:
 

@@ -2,9 +2,9 @@
 # Deliver this build's APKs to Telegram, at most once per build.
 #
 # Runs on the runner, where the signed split APKs already are, so the bytes never
-# travel through CNB: the old path triggered a CNB build per publish, pulled the
-# assets back out of the release and relayed them to Telegram, which is exactly
-# the traffic pattern that got the artifact repository removed.
+# make a round trip through the release host: the old path triggered a CNB build
+# per publish, pulled the assets back out of the release and relayed them to
+# Telegram, which is exactly the traffic pattern that got the repository removed.
 #
 # A delivery failure must not fail the publish (the artifacts are already
 # published); the callers mark the step continue-on-error. The marker keeps a

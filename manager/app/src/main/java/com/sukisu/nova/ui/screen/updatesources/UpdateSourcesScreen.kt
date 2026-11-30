@@ -260,7 +260,6 @@ private fun SectionTitle(@StringRes titleRes: Int) {
 @Composable
 private fun sourceDisplayTitle(source: UpdateSourceConfig): String = when (source.id) {
     UpdateSourceDefaults.CODEBERG_ID -> stringResource(R.string.update_sources_codeberg_name)
-    UpdateSourceDefaults.DEFAULT_ID -> stringResource(R.string.update_sources_cnb_name)
     else -> source.displayName
 }
 

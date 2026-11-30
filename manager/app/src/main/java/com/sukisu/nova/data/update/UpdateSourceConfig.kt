@@ -24,8 +24,8 @@ enum class UpdateSourcePlatform {
     /**
      * A CNB repository that publishes ordinary files instead of releases.
      * Each channel keeps a `manifest.json` on its own branch, and the APK
-     * links are raw file URLs. This is the default source now that CNB
-     * releases are no longer used for builds.
+     * links are raw file URLs. Kept for sources saved by older builds; CI
+     * publishes to Codeberg now, and the CNB repositories were removed.
      */
     CNB_RAW,
 }
@@ -141,23 +141,25 @@ data class ParsedUpdateSource(
 
 object UpdateSourceDefaults {
     /**
-     * Default source id. The value stays `cnb` so pins stored by older builds
-     * keep resolving; the platform behind it is now a raw-file repository.
+     * Default source id. Older builds stored `cnb` here; a pin that no longer
+     * matches a built-in source falls back to this one, so it keeps resolving.
      */
-    const val DEFAULT_ID = "cnb"
-    const val DEFAULT_BASE_URL = "https://cnb.cool"
-    const val DEFAULT_OWNER = "sukisu-nova"
-    const val DEFAULT_REPO = "Release"
+    const val DEFAULT_ID = "codeberg"
 
+    /**
+     * Where CI publishes. Codeberg serves the same release JSON as GitHub, so
+     * `releases/latest` is the stable channel and `releases/tags/manager-ci` is
+     * the rolling one -- no manifest file stands between the build and the app.
+     */
     const val CODEBERG_ID = "codeberg"
     const val CODEBERG_BASE_URL = "https://codeberg.org"
-    const val CODEBERG_OWNER = "ShirkNeko"
+    const val CODEBERG_OWNER = "zako_nya"
     const val CODEBERG_REPO = "SukiSU"
 
     const val CI_TAG = "manager-ci"
     const val STABLE_ENDPOINT = "latest"
 
-    /** Every raw channel writes this file at the root of its branch. */
+    /** Branch layout of a CNB raw source kept for sources saved by older builds. */
     const val RAW_MANIFEST = "manifest.json"
     const val RAW_CI_BRANCH = "manager-ci"
     const val RAW_STABLE_BRANCH = "stable"
@@ -165,20 +167,9 @@ object UpdateSourceDefaults {
     /** Upper bound for custom sources; built-in sources are always present. */
     const val MAX_CUSTOM_SOURCES = 10
 
-    /** Default source: CNB raw files where CI publishes manager builds. */
+    /** Default source: the Codeberg release feed CI publishes to. */
     val DEFAULT = UpdateSourceConfig(
         id = DEFAULT_ID,
-        name = "",
-        platform = UpdateSourcePlatform.CNB_RAW,
-        baseUrl = DEFAULT_BASE_URL,
-        owner = DEFAULT_OWNER,
-        repo = DEFAULT_REPO,
-        enabled = true,
-    )
-
-    /** Codeberg mirror (Forgejo API), always checked; cannot be removed. */
-    val CODEBERG = UpdateSourceConfig(
-        id = CODEBERG_ID,
         name = "",
         platform = UpdateSourcePlatform.GITEA_FORGEJO,
         baseUrl = CODEBERG_BASE_URL,
@@ -187,8 +178,11 @@ object UpdateSourceDefaults {
         enabled = true,
     )
 
-    /** All built-in sources; the default CNB source is listed first. */
-    val BUILTIN_SOURCES: List<UpdateSourceConfig> = listOf(DEFAULT, CODEBERG)
+    /** The same feed, by its own name; cannot be removed from the list. */
+    val CODEBERG = DEFAULT
+
+    /** All built-in sources. CNB is gone: the repositories it hosted are banned. */
+    val BUILTIN_SOURCES: List<UpdateSourceConfig> = listOf(CODEBERG)
 
     fun isBuiltinId(id: String): Boolean = BUILTIN_SOURCES.any { it.id == id }
 }
