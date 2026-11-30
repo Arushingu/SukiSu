@@ -167,6 +167,9 @@ ci_artifact_remote_release() {
 		return 0
 	fi
 	cb_use_artifact_token
+	# Best effort: a fresh transport repository is created with the Releases
+	# unit off, and the create below would answer 404 until it is on.
+	cb_ensure_releases "$(cb_artifact_repo)" || true
 	id="$(cb_release_ensure "$(ci_artifact_remote_tag)" \
 		"run ${GITHUB_RUN_ID:-local}" "" true main "$(cb_artifact_repo)")" || return 1
 	printf '%s\n' "$id" >"$cache"

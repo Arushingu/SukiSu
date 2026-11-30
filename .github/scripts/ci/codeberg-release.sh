@@ -25,6 +25,10 @@
 # `notes.md` is the release body, not an asset.
 set -euo pipefail
 
+# The path is computed because the script is called from the workspace root and
+# from a step that copies it elsewhere; the library is checked on its own, the
+# same way common.sh treats its two includes.
+# shellcheck disable=SC1091
 . "$(dirname "$0")/codeberg.sh"
 
 if [ -z "$(cb_token)" ]; then
