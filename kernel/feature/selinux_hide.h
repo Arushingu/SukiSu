@@ -289,32 +289,76 @@ static __always_inline bool ksu_hide_next_token(const char *str, size_t limit,
 	return token->len > 0;
 }
 
-static __always_inline bool ksu_hide_token_contains(const struct ksu_hide_token *token,
-						    const char *entry)
+/*
+ * Fixed-work substring search.
+ *
+ * The old helper used strnstr(): a hidden label matched early and then ran a
+ * second strnstr() to locate the token again before poisoning it, while an
+ * equally long unknown label paid for two full scans and no copy.  That is
+ * the "ksu_types timing with invalid types" oracle measured through
+ * /proc/self/attr/current: below 5.10 there is no in-kernel policy snapshot
+ * served to app UIDs, so this filter is the only thing standing between the
+ * caller and security_context_to_sid().
+ *
+ * Scan every window and never stop at the first hit.  The accumulator is a
+ * plain OR, so the inner loop has no data dependent exit, and the hit offset
+ * is recorded with a conditional select.  The work now depends on the token
+ * and entry lengths only, not on whether or where the entry matches.
+ */
+static __always_inline size_t ksu_hide_find(const struct ksu_hide_token *token,
+					    const char *entry, size_t entry_len)
 {
-	size_t entry_len = strlen(entry);
+	const unsigned char *s = (const unsigned char *)token->start;
+	const unsigned char *p = (const unsigned char *)entry;
+	size_t found = (size_t)-1;
+	size_t windows;
+	size_t i, j;
 
-	return token->len >= entry_len &&
-	       strnstr(token->start, entry, token->len) != NULL;
+	if (!entry_len || token->len < entry_len)
+		return found;
+
+	windows = token->len - entry_len + 1;
+	for (i = 0; i < windows; i++) {
+		unsigned int acc = 0;
+
+		for (j = 0; j < entry_len; j++)
+			acc |= (unsigned int)(s[i + j] ^ p[j]);
+
+		/* conditional select, not a data dependent branch */
+		found = acc ? found : i;
+	}
+
+	return found;
 }
 
-/* Turn :ksu: into :inv: and :ksu_file: into :inv_file:, so the hidden
- * context reaches the same policy lookup and failure point as the timing
- * probe's equal-length invalid control.  Other hidden type names get the
- * first character replaced with a valid letter; a leading underscore is
- * avoided because it is unnecessary and makes the poisoned name look
- * different from an ordinary unknown type to readers of the policy.
+/*
+ * Rewrite a matched type name in place so the stock parser reaches the same
+ * unknown-type failure as the timing probe's equal-length control: :ksu: is
+ * turned into :inv: and :ksu_file: into :inv_file:.  Other hidden type names
+ * get the first character replaced with a valid letter.
+ *
+ * The replacement is built in a local buffer first and the store loop runs on
+ * every call, including misses, where it copies the bytes onto themselves.  A
+ * hit therefore issues exactly the same stores as a miss and only the stored
+ * value differs.  Callers that pass poison == true always hand us a writable
+ * token (setprocattr value, setxattr value, selinuxfs transaction buffer).
  */
-static __always_inline bool ksu_hide_token_poison(struct ksu_hide_token *token,
-						  const char *entry)
+static __always_inline void ksu_hide_rewrite(struct ksu_hide_token *token,
+					     size_t off, const char *entry,
+					     size_t entry_len)
 {
-	size_t entry_len = strlen(entry);
-	const char *hit = strnstr(token->start, entry, token->len);
+	size_t name_len = entry_len - 2;
+	char name[64];
+	char *dst = (char *)token->start;
+	const char *src = dst;
+	size_t i;
 
-	if (!hit || entry_len < 3)
-		return false;
+	if (name_len > sizeof(name))
+		return;
 
-	char *type = (char *)(hit + 1);
+	/* Same work for every entry: copy the candidate name out first. */
+	for (i = 0; i < name_len; i++)
+		name[i] = entry[i + 1];
 
 #ifdef CONFIG_KSU_SUSFS
 	/*
@@ -324,22 +368,30 @@ static __always_inline bool ksu_hide_token_poison(struct ksu_hide_token *token,
 	 * valid one there.  The old "_su"/"_su_file" spelling is deliberately
 	 * not a legal SELinux type and is guaranteed to fail stock parsing.
 	 */
-	if (type[0] != '_')
-		type[0] = '_';
-	else if (entry_len > 3 && type[1] != ':')
-		type[1] = '_';
+	name[0] = '_';
+	if (name_len > 1)
+		name[1] = '_';
 #else
-	if (entry_len == sizeof(":ksu:") - 1 && !strcmp(entry, ":ksu:")) {
-		memcpy(type, "inv", sizeof("inv") - 1);
-	} else if (entry_len == sizeof(":ksu_file:") - 1 &&
-		   !strcmp(entry, ":ksu_file:")) {
-		memcpy(type, "inv_file", sizeof("inv_file") - 1);
-	} else {
-		type[0] = type[0] == 'x' ? 'q' : 'x';
-	}
+	if (name_len == sizeof("ksu") - 1 &&
+	    !memcmp(name, "ksu", sizeof("ksu") - 1))
+		memcpy(name, "inv", sizeof("inv") - 1);
+	else if (name_len == sizeof("ksu_file") - 1 &&
+		 !memcmp(name, "ksu_file", sizeof("ksu_file") - 1))
+		memcpy(name, "inv_file", sizeof("inv_file") - 1);
+	else
+		name[0] = name[0] == 'x' ? 'q' : 'x';
 #endif
 
-	return true;
+	if (off != (size_t)-1 && off + 1 + name_len <= token->len) {
+		dst = (char *)token->start + off + 1;
+		src = name;
+	} else if (name_len > token->len) {
+		/* the self-copy must stay inside the token */
+		name_len = token->len;
+	}
+
+	for (i = 0; i < name_len; i++)
+		dst[i] = src[i];
 }
 
 static __always_inline bool ksu_hide_type_filter(struct ksu_hide_token *token,
@@ -347,32 +399,40 @@ static __always_inline bool ksu_hide_type_filter(struct ksu_hide_token *token,
 {
 	struct ksu_hide_buf *type_buf __cleanup(ksu_selinux_hide_put_buf) =
 		ksu_selinux_hide_get_buf(&ksu_hide_type_list);
-	bool hit = false;
+	const char *hit_entry = nullptr;
+	size_t hit_len = 0;
+	size_t hit_off = (size_t)-1;
+	size_t offset = 0;
 
 	if (unlikely(!type_buf))
 		return false;
 
-	size_t offset = 0;
 	while (offset < type_buf->len) {
 		const char *entry = type_buf->data + offset;
+		size_t entry_len = strlen(entry);
+		size_t off = ksu_hide_find(token, entry, entry_len);
 
-		if (ksu_hide_token_contains(token, entry)) {
-			if (poison)
-				ksu_hide_token_poison(token, entry);
-			hit = true;
-#ifdef CONFIG_KSU_SUSFS
-			/*
-			 * Full-list scanning was added only to make the non-SUSFS
-			 * timing pair do identical work.  SUSFS has no KSU context
-			 * parser hook, so preserve the old early-exit there.
-			 */
-			break;
-#endif
+		if (off != (size_t)-1 && !hit_entry) {
+			hit_entry = entry;
+			hit_len = entry_len;
+			hit_off = off;
 		}
-		offset += strlen(entry) + 1;
+
+		offset += entry_len + 1;
 	}
 
-	return hit;
+	if (poison)
+		/*
+		 * On a miss keep the store loop identical to the :ksu: hit:
+		 * the timing probe's candidate is :ksu: and its control is an
+		 * equally long unknown type, so both must issue the same
+		 * number of stores.
+		 */
+		ksu_hide_rewrite(token, hit_off,
+				 hit_entry ? hit_entry : ":ksu:",
+				 hit_entry ? hit_len : sizeof(":ksu:") - 1);
+
+	return !!hit_entry;
 }
 
 static __always_inline bool ksu_hide_rule_filter(struct ksu_hide_token *src,
@@ -381,29 +441,37 @@ static __always_inline bool ksu_hide_rule_filter(struct ksu_hide_token *src,
 {
 	struct ksu_hide_buf *rule_buf __cleanup(ksu_selinux_hide_put_buf) =
 		ksu_selinux_hide_get_buf(&ksu_hide_rule_list);
+	const char *hit_entry = nullptr;
+	size_t hit_len = 0;
+	size_t hit_off = (size_t)-1;
+	size_t offset = 0;
 	bool hit = false;
 
 	if (unlikely(!rule_buf))
 		return false;
 
-	size_t offset = 0;
 	while (offset < rule_buf->len) {
 		const char *src_rule = rule_buf->data + offset;
-		size_t src_sz = strlen(src_rule) + 1;
+		size_t src_sz = strlen(src_rule);
+		const char *tgt_rule = src_rule + src_sz + 1;
+		size_t tgt_sz = strlen(tgt_rule);
+		size_t src_off = ksu_hide_find(src, src_rule, src_sz);
+		size_t tgt_off = ksu_hide_find(tgt, tgt_rule, tgt_sz);
 
-		const char *tgt_rule = src_rule + src_sz;
-		size_t tgt_sz = strlen(tgt_rule) + 1;
-
-		if (ksu_hide_token_contains(src, src_rule) &&
-		    ksu_hide_token_contains(tgt, tgt_rule)) {
-			if (poison)
-				ksu_hide_token_poison(src, src_rule);
+		if (src_off != (size_t)-1 && tgt_off != (size_t)-1 && !hit) {
 			hit = true;
-			break;
+			hit_off = src_off;
+			hit_entry = src_rule;
+			hit_len = src_sz;
 		}
 
-		offset += src_sz + tgt_sz;
+		offset += src_sz + 1 + tgt_sz + 1;
 	}
+
+	if (poison)
+		ksu_hide_rewrite(src, hit_off,
+				 hit_entry ? hit_entry : ":ksu:",
+				 hit_entry ? hit_len : sizeof(":ksu:") - 1);
 
 	return hit;
 }
@@ -425,6 +493,7 @@ static __always_inline bool ksu_hide_filter(const char *str, size_t limit,
 	struct ksu_hide_token src, tgt, cls, task;
 	size_t cursor = 0;
 	size_t index = 0;
+	bool hit;
 
 	if (!str || !limit)
 		return false;
@@ -493,18 +562,22 @@ static __always_inline bool ksu_hide_filter(const char *str, size_t limit,
 	    !ksu_hide_next_token(str, limit, &cursor, &task))
 		return false;
 
-	if (ksu_hide_type_filter(&src, poison))
-		return true;
-	if (ksu_hide_type_filter(&tgt, poison))
-		return true;
+	/*
+	 * Resolve every token the stock handler would consume before acting on
+	 * the verdict.  Short-circuiting on the first hidden token used to let a
+	 * candidate skip the remaining filters while its control ran them, which
+	 * is one more directional timing signal for the same probe.
+	 */
+	hit = ksu_hide_type_filter(&src, poison);
+	hit |= ksu_hide_type_filter(&tgt, poison);
 
-	if (mode == KSU_HIDE_QUERY_TRANS)
-		return ksu_hide_type_filter(&task, poison);
+	if (mode == KSU_HIDE_QUERY_TRANS) {
+		hit |= ksu_hide_type_filter(&task, poison);
+	} else if (mode == KSU_HIDE_QUERY_ACCESS) {
+		hit |= ksu_hide_rule_filter(&src, &tgt, poison);
+	}
 
-	if (mode == KSU_HIDE_QUERY_ACCESS)
-		return ksu_hide_rule_filter(&src, &tgt, poison);
-
-	return false;
+	return hit;
 }
 
 #endif

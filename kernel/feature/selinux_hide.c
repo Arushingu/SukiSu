@@ -53,10 +53,16 @@ static __always_inline int ksu_hide_setprocattr_inline(const char *name, void *v
 	if (!name)
 		return 0;
 
-	constexpr char c[] = "current";
-	if (!!memcmp_inline(name, c, sizeof(c)))
-		return 0;
-
+	/*
+	 * stock selinux_setprocattr() parses the value as a context for every
+	 * attribute it knows, not only for "current": exec, fscreate,
+	 * keycreate and sockcreate all go through security_context_to_sid().
+	 * Restricting the filter to "current" left attr/exec as a binary
+	 * existence oracle - writing u:r:ksu:s0 there succeeds (the SID is
+	 * cached in tsec->exec_sid) while an unknown type fails with EINVAL.
+	 * The filter rewrites nothing unless a hidden type is present, so
+	 * ordinary domain transitions are unaffected.
+	 */
 	char *str = (char *)value;
 	if (!str || !str[0])
 		return 0;
