@@ -142,7 +142,13 @@ purpose, and a step that needs a long fetch from it is asking for trouble:
   `.github/image/mirror-git-deps.sh` mirrors them into `/srv/forgejo-ci/git-mirrors`
   with the revisions `Cargo.lock` pins tagged, the image bakes them in, and
   `git url.<mirror>.insteadOf` plus `cargo net.git-fetch-with-cli` redirect the
-  fetches.
+  fetches. The script reads the pins from `Cargo.lock`, so a bump needs no edit
+  to it — but a job cannot reach `github.com`, so a new revision only works
+  once the mirrors are refreshed and the image carries them. Until then every
+  Rust job fails with `revision ... not found` / `target OID for the reference
+  doesn't exist on the repository`. Patching `/opt/git-mirrors` in the current
+  image with a `docker cp` + `docker commit` is enough; a full
+  `build-image.sh` rebuild is not required.
 - **Gradle** — `gradle-wrapper.properties` would download its distribution from
   `github.com`. The image ships Gradle 9.7.1 and the workflows call `gradle`
   instead of `./gradlew`.
