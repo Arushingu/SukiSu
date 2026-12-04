@@ -1966,6 +1966,11 @@
     <string name="builtin_zygisk_opt_detach_init_summary">注入完成后释放 PID 1 的 ptrace，以规避 init 追踪检测。切换后立即生效。</string>
     <string name="builtin_zygisk_opt_yukiplt">使用 YukiPLT 进行 PLT Hook</string>
     <string name="builtin_zygisk_opt_yukiplt_summary">开启时使用 YukiPLT（默认），关闭时使用 LSPLT。</string>
+    <string name="builtin_zygisk_recommend_title">推荐使用模块版 NyaZygisk</string>
+    <string name="builtin_zygisk_recommend_message">内置 Zygisk 为精简版本。如需完整功能与及时更新，推荐改用独立模块版 NyaZygisk。</string>
+    <string name="builtin_zygisk_recommend_github">GitHub</string>
+    <string name="builtin_zygisk_recommend_telegram">Telegram</string>
+    <string name="builtin_zygisk_recommend_continue">仍要启用</string>
 
     <string name="dynamic_home_card_title">动态卡片背景</string>
     <string name="dynamic_home_card_summary">使用 MP4 或动态 WebP 作为主页状态卡片背景</string>
