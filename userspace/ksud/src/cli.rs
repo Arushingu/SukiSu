@@ -1537,6 +1537,7 @@ pub fn run() -> Result<()> {
                 // The report in module.prop identifies the built-in; process names
                 // alone are shared with the standalone builds.
                 let monitor_running = crate::builtin_zygisk::is_monitor_active();
+                let monitor_detached = crate::builtin_zygisk::is_monitor_detached();
                 let daemon_running = crate::builtin_zygisk::is_daemon_active();
                 let zygote_injected = crate::builtin_zygisk::is_zygote_injected();
                 let fully_active = crate::builtin_zygisk::is_fully_active();
@@ -1558,6 +1559,7 @@ pub fn run() -> Result<()> {
                     serde_json::json!({
                         "enabled": enabled,
                         "monitor_running": monitor_running,
+                        "monitor_detached": monitor_detached,
                         "daemon_running": daemon_running,
                         "zygote_injected": zygote_injected,
                         "fully_active": fully_active,

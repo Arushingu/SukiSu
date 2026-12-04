@@ -1762,6 +1762,7 @@
     <string name="builtin_zygisk_monitor_status">監控進程 (Monitor)</string>
     <string name="builtin_zygisk_status_stopped">未運作</string>
     <string name="builtin_zygisk_status_running">運作中</string>
+    <string name="builtin_zygisk_status_detached">已脫離</string>
     <string name="builtin_zygisk_injected_group">已注入模組 (%1$d)</string>
     <string name="builtin_zygisk_impl_hint">點擊 Provider 模組即可切換並退出面板；部分模組需重啟後生效。</string>
     <string name="builtin_zygisk_switch_failed">切換失敗</string>
@@ -1791,6 +1792,8 @@
     <string name="builtin_zygisk_opt_anonymous_memory_summary">將 /proc/self/maps 中的模組映射轉為匿名映射。若系統介面無法啟動或監視器顯示 NO，請先關閉此項。</string>
     <string name="builtin_zygisk_opt_custom_linker">自訂連結器</string>
     <string name="builtin_zygisk_opt_custom_linker_summary">使用內建 ELF 載入器載入模組，使其不進入系統連結器的 solist。模組無法這樣載入時會退回系統連結器。</string>
+    <string name="builtin_zygisk_opt_detach_init">開機後脫離 init</string>
+    <string name="builtin_zygisk_opt_detach_init_summary">注入完成後釋放 PID 1 的 ptrace，以規避 init 追蹤檢測。切換後立即生效。</string>
     <string name="builtin_zygisk_opt_yukiplt">使用 YukiPLT 進行 PLT Hook</string>
     <string name="builtin_zygisk_opt_yukiplt_summary">開啟時使用 YukiPLT（預設），關閉時使用 LSPLT。</string>
 

@@ -56,12 +56,13 @@ class BuiltinZygiskViewModel(
         }
     }
 
-    /** Writes one option, then re-reads the file so the UI shows what ksud actually stored. */
+    /** Writes one option, then re-reads config and live status so the UI reflects ksud's state. */
     fun setOption(key: String, value: String, onFailure: () -> Unit) {
         viewModelScope.launch {
             val ok = withContext(Dispatchers.IO) { setBuiltinZygiskConfig(key, value) }
             val config = withContext(Dispatchers.IO) { getBuiltinZygiskConfig() }
-            _uiState.update { it.copy(config = config) }
+            val status = withContext(Dispatchers.IO) { getBuiltinZygiskStatus() }
+            _uiState.update { it.copy(config = config, status = status) }
             if (!ok) onFailure()
         }
     }

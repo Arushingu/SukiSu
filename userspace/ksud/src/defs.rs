@@ -96,7 +96,7 @@ mod android {
     pub const BUILTIN_ZYGISK_DIR: &str = concatcp!(WORKING_DIR, "zygisk/");
     /// The directory the tracer, daemon and injected library use at runtime.
     /// Must match `workDirectory` in BuiltZygisk's build.gradle.kts.
-    pub const BUILTIN_ZYGISK_WORK_DIR: &str = "/data/system/nyazygisk";
+    pub const BUILTIN_ZYGISK_WORK_DIR: &str = "/data/system_de/nyazygisk";
 }
 
 #[allow(unused)]

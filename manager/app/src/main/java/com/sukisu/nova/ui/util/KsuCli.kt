@@ -1633,6 +1633,7 @@ data class ZygoteAbiStatus(
 data class BuiltinZygiskStatus(
     val enabled: Boolean = false,
     val monitorRunning: Boolean = false,
+    val monitorDetached: Boolean = false,
     val daemonRunning: Boolean = false,
     /// Whether any ABI's zygote carries the loader. Without it the modules are not
     /// usable yet, even with the monitor and a daemon running.
@@ -1649,7 +1650,8 @@ data class BuiltinZygiskStatus(
 data class BuiltinZygiskConfig(
     val anonymousMemory: Boolean = false,
     val customLinker: Boolean = false,
-    // "bytehook" or "lsplt"
+    val detachInitAfterBoot: Boolean = false,
+    // "yukiplt" or "lsplt"
     val pltEngine: String = "yukiplt",
 )
 
@@ -1661,6 +1663,7 @@ fun getBuiltinZygiskConfig(): BuiltinZygiskConfig {
         BuiltinZygiskConfig(
             anonymousMemory = json.optString("anonymous_memory") == "1",
             customLinker = json.optString("custom_linker") == "1",
+            detachInitAfterBoot = json.optString("detach_init_after_boot") == "1",
             pltEngine = json.optString("plt_engine", "yukiplt").ifEmpty { "yukiplt" },
         )
     }.getOrDefault(BuiltinZygiskConfig())
@@ -1697,6 +1700,7 @@ fun getBuiltinZygiskStatus(): BuiltinZygiskStatus {
         BuiltinZygiskStatus(
             enabled = json.optBoolean("enabled", false),
             monitorRunning = json.optBoolean("monitor_running", false),
+            monitorDetached = json.optBoolean("monitor_detached", false),
             daemonRunning = json.optBoolean("daemon_running", false),
             zygoteInjected = json.optBoolean("zygote_injected", false),
             fullyActive = json.optBoolean("fully_active", false),

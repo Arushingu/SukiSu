@@ -140,10 +140,10 @@ fun BuiltinZygiskMiuix(
                         endActions = {
                             StatusChipMiuix(
                                 text = stringResource(
-                                    if (status.monitorRunning) {
-                                        R.string.builtin_zygisk_status_running
-                                    } else {
-                                        R.string.builtin_zygisk_status_stopped
+                                    when {
+                                        !status.monitorRunning -> R.string.builtin_zygisk_status_stopped
+                                        status.monitorDetached -> R.string.builtin_zygisk_status_detached
+                                        else -> R.string.builtin_zygisk_status_running
                                     }
                                 ),
                                 ok = status.monitorRunning
@@ -310,6 +310,12 @@ fun BuiltinZygiskMiuix(
                         summary = stringResource(R.string.builtin_zygisk_opt_custom_linker_summary),
                         checked = uiState.config.customLinker,
                         onCheckedChange = { onSetOption("custom_linker", if (it) "1" else "0") }
+                    )
+                    SwitchPreference(
+                        title = stringResource(R.string.builtin_zygisk_opt_detach_init),
+                        summary = stringResource(R.string.builtin_zygisk_opt_detach_init_summary),
+                        checked = uiState.config.detachInitAfterBoot,
+                        onCheckedChange = { onSetOption("detach_init_after_boot", if (it) "1" else "0") }
                     )
                     SwitchPreference(
                         title = stringResource(R.string.builtin_zygisk_opt_yukiplt),

@@ -1942,6 +1942,7 @@
     <string name="builtin_zygisk_monitor_status">Monitor Service</string>
     <string name="builtin_zygisk_status_stopped">Stopped</string>
     <string name="builtin_zygisk_status_running">Running</string>
+    <string name="builtin_zygisk_status_detached">Detached</string>
     <string name="builtin_zygisk_injected_group">Injected Modules (%1$d)</string>
     <string name="builtin_zygisk_impl_hint">Tap a provider module to switch and leave this panel; some modules need a restart to take effect.</string>
     <string name="builtin_zygisk_switch_failed">Switch failed</string>
@@ -1971,6 +1972,8 @@
     <string name="builtin_zygisk_opt_anonymous_memory_summary">Turn module mappings in /proc/self/maps into anonymous mappings. If the system UI fails to start or the monitor shows NO, turn this off first.</string>
     <string name="builtin_zygisk_opt_custom_linker">Custom linker</string>
     <string name="builtin_zygisk_opt_custom_linker_summary">Load modules with the built-in ELF loader so they never enter the system linker\'s solist. Falls back to the system linker if a module cannot be loaded.</string>
+    <string name="builtin_zygisk_opt_detach_init">Detach init after boot</string>
+    <string name="builtin_zygisk_opt_detach_init_summary">Release PID 1 ptrace after injection completes to hide from init ptrace probes. Takes effect immediately.</string>
     <string name="builtin_zygisk_opt_yukiplt">Use YukiPLT for PLT hooks</string>
     <string name="builtin_zygisk_opt_yukiplt_summary">On uses YukiPLT (default), off uses LSPLT.</string>
 

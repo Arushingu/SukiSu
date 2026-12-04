@@ -1932,6 +1932,7 @@
     <string name="builtin_zygisk_monitor_status">监控进程 (Monitor)</string>
     <string name="builtin_zygisk_status_stopped">未运行</string>
     <string name="builtin_zygisk_status_running">运行中</string>
+    <string name="builtin_zygisk_status_detached">已脱离</string>
     <string name="builtin_zygisk_injected_group">已注入模块 (%1$d)</string>
     <string name="builtin_zygisk_impl_hint">点击 Provider 模块即可切换并退出面板；部分模块需重启后生效。</string>
     <string name="builtin_zygisk_switch_failed">切换失败</string>
@@ -1961,6 +1962,8 @@
     <string name="builtin_zygisk_opt_anonymous_memory_summary">将 /proc/self/maps 中的模块映射转为匿名映射。若系统界面无法启动或监视器显示 NO，请先关闭此项。</string>
     <string name="builtin_zygisk_opt_custom_linker">自定义链接器</string>
     <string name="builtin_zygisk_opt_custom_linker_summary">使用内置 ELF 加载器加载模块，使其不进入系统链接器的 solist。模块无法这样加载时会回退到系统链接器。</string>
+    <string name="builtin_zygisk_opt_detach_init">开机后脱离 init</string>
+    <string name="builtin_zygisk_opt_detach_init_summary">注入完成后释放 PID 1 的 ptrace，以规避 init 追踪检测。切换后立即生效。</string>
     <string name="builtin_zygisk_opt_yukiplt">使用 YukiPLT 进行 PLT Hook</string>
     <string name="builtin_zygisk_opt_yukiplt_summary">开启时使用 YukiPLT（默认），关闭时使用 LSPLT。</string>
 
