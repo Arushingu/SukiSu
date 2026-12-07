@@ -508,6 +508,7 @@ fun ModulePagerMiuix(
             }
         },
         popupHost = {
+            if (uiState.magiskInstalled) return@AppScaffold
             searchStatus.SearchPager(
                 onSearchStatusChange = actions.onSearchStatusChange,
                 defaultResult = {},

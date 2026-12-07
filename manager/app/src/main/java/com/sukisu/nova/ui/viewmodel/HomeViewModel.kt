@@ -3,6 +3,7 @@ package com.sukisu.nova.ui.viewmodel
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
+import android.os.SystemClock
 import android.system.Os
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -79,6 +80,11 @@ import com.sukisu.nova.ui.util.rootAvailable
 class HomeViewModel(
     private val settingsRepo: SettingsRepository = SettingsRepositoryImpl()
 ) : ViewModel() {
+
+    private companion object {
+        const val UPDATE_CHECK_INTERVAL_MILLIS = 60 * 60 * 1_000L
+        const val UPDATE_RETRY_INTERVAL_MILLIS = 5 * 60 * 1_000L
+    }
 
     private val settingsPrefs = ksuApp.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val settingsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -189,6 +195,8 @@ class HomeViewModel(
     private var refreshJob: Job? = null
     private var refreshPending = false
     private var hasResumed = false
+    private var updateCheckInProgress = false
+    private var nextUpdateCheckAt = 0L
 
     init {
         settingsPrefs.registerOnSharedPreferenceChangeListener(settingsListener)
@@ -229,13 +237,32 @@ class HomeViewModel(
                             content = baseState.copy(
                                 ciUpdateBusy = current.content?.ciUpdateBusy ?: false,
                                 updateProgress = current.content?.updateProgress,
+                                // Keep the last known update info while the throttled check runs.
+                                latestVersionInfo = current.content?.latestVersionInfo
+                                    ?: baseState.latestVersionInfo,
+                                ciLatestVersionInfo = current.content?.ciLatestVersionInfo
+                                    ?: baseState.ciLatestVersionInfo,
                             ),
                             isRefreshing = false,
                         )
                     }
-                    if (baseState.checkUpdateEnabled) {
-                        val latestVersionInfo = withContext(Dispatchers.IO) { checkNewVersion() }
-                        updateContent { it.copy(latestVersionInfo = latestVersionInfo) }
+                    if (baseState.checkUpdateEnabled && !updateCheckInProgress &&
+                        SystemClock.elapsedRealtime() >= nextUpdateCheckAt
+                    ) {
+                        updateCheckInProgress = true
+                        try {
+                            val latestVersionInfo = withContext(Dispatchers.IO) { checkNewVersion() }
+                            val interval = if (latestVersionInfo.versionCode > 0) {
+                                updateContent { it.copy(latestVersionInfo = latestVersionInfo) }
+                                UPDATE_CHECK_INTERVAL_MILLIS
+                            } else {
+                                // Transient failures stay retryable without hammering the source.
+                                UPDATE_RETRY_INTERVAL_MILLIS
+                            }
+                            nextUpdateCheckAt = SystemClock.elapsedRealtime() + interval
+                        } finally {
+                            updateCheckInProgress = false
+                        }
                     }
                     if (baseState.checkCiUpdateEnabled) {
                         val ciVersionInfo = withContext(Dispatchers.IO) { checkNewCiVersion() }

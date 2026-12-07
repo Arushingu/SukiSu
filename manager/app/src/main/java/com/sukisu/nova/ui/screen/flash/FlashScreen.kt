@@ -38,7 +38,11 @@ private fun FlashIt.containsFlashBoot(): Boolean = when (this) {
 }
 
 @Composable
-fun FlashScreen(flashIt: FlashIt, onBackEnabledChange: (Boolean) -> Unit) {
+fun FlashScreen(
+    flashIt: FlashIt,
+    onBackEnabledChange: (Boolean) -> Unit,
+    onModuleFlashFinished: () -> Unit,
+) {
     val navigator = LocalNavigator.current
     val context = LocalContext.current
     val activity = LocalActivity.current
@@ -82,7 +86,10 @@ fun FlashScreen(flashIt: FlashIt, onBackEnabledChange: (Boolean) -> Unit) {
         logContent = logContent,
         onTextUpdate = { text = it },
         onShowRebootChange = { showRebootAction = it },
-        onFlashingStatusChange = { flashingStatus = it },
+        onFlashingStatusChange = { status ->
+            flashingStatus = status
+            if (flashIt is FlashIt.FlashModules) onModuleFlashFinished()
+        },
         enabled = flashingEnabled,
         hasStarted = hasStartedFlashing,
         onFlashStarted = { hasStartedFlashing = true },
