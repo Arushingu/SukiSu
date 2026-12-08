@@ -110,7 +110,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.materialkolor.PaletteStyle
+import com.sukisu.nova.ui.theme.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
 import com.sukisu.nova.R
 import com.sukisu.nova.ui.component.miuix.AppCard
@@ -160,7 +160,8 @@ import com.sukisu.nova.ui.theme.backgroundAwareColor
 import com.sukisu.nova.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
@@ -383,7 +384,7 @@ fun ColorPaletteScreenMiuix(
                                 modifier = Modifier.graphicsLayer {
                                     if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
                                 },
-                                imageVector = MiuixIcons.Back,
+                                imageVector = MiuixIcons.Symbol.Back.toImageVector(),
                                 contentDescription = null,
                                 tint = colorScheme.onBackground
                             )
@@ -1860,7 +1861,6 @@ fun ColorPaletteScreenMiuix(
                             items = listOf(
                                 stringResource(id = R.string.settings_pager_gesture_native),
                                 stringResource(id = R.string.settings_pager_gesture_cross_axis),
-                                stringResource(id = R.string.settings_pager_gesture_ios_like),
                             ),
                             startAction = {
                                 Icon(
@@ -1870,7 +1870,7 @@ fun ColorPaletteScreenMiuix(
                                     tint = colorScheme.onBackground,
                                 )
                             },
-                            selectedIndex = uiState.pagerInterceptionMode.coerceIn(0, 2),
+                            selectedIndex = uiState.pagerInterceptionMode.coerceIn(0, 1),
                             onSelectedIndexChange = actions.onSetPagerInterceptionMode,
                         )
 

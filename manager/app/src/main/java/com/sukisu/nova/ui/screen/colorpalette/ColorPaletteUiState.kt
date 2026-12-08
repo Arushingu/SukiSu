@@ -1,7 +1,7 @@
 package com.sukisu.nova.ui.screen.colorpalette
 
 import androidx.compose.runtime.Immutable
-import com.materialkolor.PaletteStyle
+import com.sukisu.nova.ui.theme.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
 import com.sukisu.nova.ui.screen.settings.SettingsUiState
 import com.sukisu.nova.ui.screen.settings.ThemePackageOptions

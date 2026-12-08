@@ -7,7 +7,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.util.Log
 import androidx.core.content.edit
-import com.materialkolor.PaletteStyle
+import com.sukisu.nova.ui.theme.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
 import com.topjohnwu.superuser.ShellUtils
 import com.sukisu.nova.Natives
@@ -521,11 +521,11 @@ class SettingsRepositoryImpl : SettingsRepository {
         set(value) = prefs.edit { putBoolean("enable_swipe_dismiss", value) }
 
     override var pagerInterceptionMode: Int
-        get() = prefs.getInt("pager_interception_mode", 1)
-        set(value) = prefs.edit { putInt("pager_interception_mode", value.coerceIn(0, 2)) }
+        get() = prefs.getInt("pager_interception_mode", 1).let { if (it == 1) 1 else 0 }
+        set(value) = prefs.edit { putInt("pager_interception_mode", if (value == 1) 1 else 0) }
 
     override var enableBlur: Boolean
-        get() = prefs.getBoolean("enable_blur", false)
+        get() = prefs.getBoolean("enable_blur", true)
         set(value) = prefs.edit { putBoolean("enable_blur", value) }
 
     override var enableProgressiveBlur: Boolean

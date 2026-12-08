@@ -43,9 +43,10 @@ import top.yukonga.miuix.kmp.basic.TextField
 import com.sukisu.nova.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Delete
-import top.yukonga.miuix.kmp.icon.extended.Refresh
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -76,7 +77,7 @@ fun UmountManagerMiuix(
                                 modifier = Modifier.graphicsLayer {
                                     if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
                                 },
-                                imageVector = MiuixIcons.Back,
+                                imageVector = MiuixIcons.Symbol.Back.toImageVector(),
                                 contentDescription = null,
                                 tint = colorScheme.onBackground
                             )
@@ -85,7 +86,7 @@ fun UmountManagerMiuix(
                     actions = {
                         IconButton(onClick = actions.onRefresh) {
                             Icon(
-                                imageVector = MiuixIcons.Refresh,
+                                imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
                                 contentDescription = null,
                                 tint = colorScheme.onBackground
                             )
@@ -239,7 +240,7 @@ private fun UmountPathCardMiuix(
 
             IconButton(onClick = onDelete) {
                 Icon(
-                    imageVector = MiuixIcons.Delete,
+                    imageVector = MiuixIcons.Symbol.Delete.toImageVector(),
                     contentDescription = null,
                     tint = colorScheme.primary
                 )

@@ -25,8 +25,7 @@ import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar as MiuixSmallTopAppBar
 import top.yukonga.miuix.kmp.basic.TopAppBar as MiuixTopAppBar
 import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
-import top.yukonga.miuix.kmp.shader.isRenderEffectSupported
-import top.yukonga.miuix.kmp.shader.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -314,7 +313,7 @@ private fun floatingMiuixSurfaceColor(fallback: Color): Color {
     val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
     // The glass style does not force a transparent surface: transparency is only safe when a
     // wallpaper or an active blur band actually paints behind the bar.
-    val blurActive = (LocalEnableBlur.current && isRenderEffectSupported()) ||
+    val blurActive = (LocalEnableBlur.current && isRuntimeShaderSupported()) ||
         (LocalEnableProgressiveBlur.current && isRuntimeShaderSupported())
     return if (hasCustomBackground || blurActive) Color.Transparent else fallback
 }

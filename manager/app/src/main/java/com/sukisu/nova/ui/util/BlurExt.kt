@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -29,9 +30,15 @@ import top.yukonga.miuix.kmp.blur.ProgressiveBlur
 import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.blur.textureBlur
-import top.yukonga.miuix.kmp.shader.isRenderEffectSupported
-import top.yukonga.miuix.kmp.shader.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+/**
+ * Backdrop of the page currently on screen, published by the navigation host.
+ *
+ * Miuix dialogs, menus and search surfaces sample it so their frost matches the page behind them.
+ */
+val LocalPageBackdrop = compositionLocalOf<LayerBackdrop?> { null }
 
 /** Blur radius shared by the standard bar blur and its progressive variant. */
 const val BarBlurRadius: Float = 25f
@@ -69,18 +76,15 @@ fun rememberBlurBackdrop(
         LocalEnableProgressiveBlur.current &&
         isRuntimeShaderSupported()
     if (!enableBlur && !progressiveBlur) return null
-    if (!isRenderEffectSupported()) return null
+    if (!isRuntimeShaderSupported()) return null
     val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
     val surfaceColor = MiuixTheme.colorScheme.surface
-    return rememberLayerBackdrop {
-        // Without a custom background the layer has to be opaque on its own. With one, the page
-        // stays transparent so the wallpaper shows through, and BlurredBar adds the wallpaper
-        // back underneath when it samples this layer.
-        if (!hasCustomBackground) {
-            drawRect(surfaceColor)
-        }
-        drawContent()
-    }
+    // Without a custom background the layer has to be opaque on its own. With one, the page
+    // stays transparent so the wallpaper shows through, and BlurredBar adds the wallpaper back
+    // underneath when it samples this layer.
+    return rememberLayerBackdrop(
+        backgroundColor = if (hasCustomBackground) Color.Unspecified else surfaceColor,
+    )
 }
 
 /**

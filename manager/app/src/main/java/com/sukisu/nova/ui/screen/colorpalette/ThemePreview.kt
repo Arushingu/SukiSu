@@ -97,7 +97,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Precision
-import com.materialkolor.PaletteStyle
+import com.sukisu.nova.ui.theme.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
 import com.sukisu.nova.BuildConfig
 import com.sukisu.nova.R

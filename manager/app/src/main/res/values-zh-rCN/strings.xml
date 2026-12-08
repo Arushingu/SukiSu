@@ -205,7 +205,6 @@
     <string name="settings_pager_gesture_mode">页面切换手势</string>
     <string name="settings_pager_gesture_native">默认</string>
     <string name="settings_pager_gesture_cross_axis">跨轴拦截</string>
-    <string name="settings_pager_gesture_ios_like">iOS 风格</string>
     <string name="settings_module_check_update">检查模块更新</string>
     <string name="settings_auto_delete_module_zip">安装后删除模块压缩包</string>
     <string name="settings_auto_delete_module_zip_summary">安装成功后自动删除模块压缩包，包括手动选择的、模块更新和从仓库下载的</string>

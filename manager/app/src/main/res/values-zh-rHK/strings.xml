@@ -144,7 +144,6 @@
     <string name="settings_pager_gesture_mode">頁面切換手勢</string>
     <string name="settings_pager_gesture_native">預設</string>
     <string name="settings_pager_gesture_cross_axis">跨軸攔截</string>
-    <string name="settings_pager_gesture_ios_like">iOS 風格</string>
     <string name="settings_module_check_update">檢查模組更新</string>
     <string name="settings_auto_delete_module_zip">安裝後刪除模組壓縮檔</string>
     <string name="settings_auto_delete_module_zip_summary">安裝成功後自動刪除模組壓縮檔，包含手動選擇、模組更新及從倉庫下載的</string>

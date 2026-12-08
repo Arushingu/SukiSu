@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
@@ -18,7 +19,9 @@ import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -49,7 +52,9 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.ProgressiveBlur
-import top.yukonga.miuix.kmp.shader.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.glass.GlassNavigationBar
+import top.yukonga.miuix.kmp.glass.GlassNavigationItem
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.LocalContentColor as MiuixLocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -77,37 +82,56 @@ fun BottomBarMiuix(
         )
     }
     if (!enableFloatingBottomBar) {
-        BlurredBar(blurBackdrop, progressiveGradient = ProgressiveBlur.Bottom) {
-            NavigationBar(
-                modifier = modifier,
-                color = if (blurBackdrop != null) Color.Transparent else backgroundAwareColor(MiuixTheme.colorScheme.surface),
-                content = {
-                    items.forEachIndexed { index, (destination, label, iconPath) ->
-                        val selected = mainState.selectedPage == index
-                        if (iconPath.isNullOrBlank()) {
-                            NavigationBarItem(
-                                modifier = Modifier.weight(1f),
-                                icon = destination.icon,
-                                label = label,
-                                selected = selected,
-                                onClick = {
-                                    mainState.animateToPage(index)
-                                },
-                                badge = navigationBadgeFor(index, navigationBadge),
-                            )
-                        } else {
-                            MiuixCustomNavigationBarItem(
-                                selected = selected,
-                                onClick = { mainState.animateToPage(index) },
-                                icon = destination.icon,
-                                iconPath = iconPath,
-                                label = label,
-                                badge = navigationBadgeFor(index, navigationBadge),
-                            )
+        // The glass bar only takes built-in vectors, so a theme that overrides the tab icons
+        // keeps the classic bar: losing the user's icons would be worse than losing the frost.
+        val hasCustomIcons = items.any { !it.third.isNullOrBlank() }
+        if (!hasCustomIcons) {
+            GlassNavigationBar(
+                items = items.mapIndexed { index, (destination, label, _) ->
+                    GlassNavigationItem(
+                        icon = destination.icon,
+                        label = label,
+                        badge = rememberNavigationBadge(index, navigationBadge),
+                    )
+                },
+                selectedIndex = mainState.selectedPage,
+                onSelect = { mainState.animateToPage(it) },
+                backdrop = blurBackdrop.takeIf { isRuntimeShaderSupported() },
+                modifier = modifier.padding(horizontal = 24.dp).widthIn(max = 400.dp),
+            )
+        } else {
+            BlurredBar(blurBackdrop, progressiveGradient = ProgressiveBlur.Bottom) {
+                NavigationBar(
+                    modifier = modifier,
+                    color = if (blurBackdrop != null) Color.Transparent else backgroundAwareColor(MiuixTheme.colorScheme.surface),
+                    content = {
+                        items.forEachIndexed { index, (destination, label, iconPath) ->
+                            val selected = mainState.selectedPage == index
+                            if (iconPath.isNullOrBlank()) {
+                                NavigationBarItem(
+                                    modifier = Modifier.weight(1f),
+                                    icon = destination.icon,
+                                    label = label,
+                                    selected = selected,
+                                    onClick = {
+                                        mainState.animateToPage(index)
+                                    },
+                                    badge = navigationBadgeFor(index, navigationBadge),
+                                )
+                            } else {
+                                MiuixCustomNavigationBarItem(
+                                    selected = selected,
+                                    onClick = { mainState.animateToPage(index) },
+                                    icon = destination.icon,
+                                    iconPath = iconPath,
+                                    label = label,
+                                    badge = navigationBadgeFor(index, navigationBadge),
+                                )
+                            }
                         }
                     }
-                }
-            )
+                )
+            }
         }
     } else {
         val bottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -230,6 +254,13 @@ enum class BottomBarDestination(
     SuperUser(CustomTextKey.PAGE_SUPERUSER, Icons.Rounded.Security, "superuser"),
     Module(CustomTextKey.PAGE_MODULES, Icons.Rounded.Extension, "module"),
     Setting(CustomTextKey.PAGE_SETTINGS, Icons.Rounded.Settings, "setting")
+}
+
+@Composable
+internal fun rememberNavigationBadge(index: Int, state: NavigationBadgeState): (@Composable () -> Unit)? {
+    if (index != BottomBarDestination.SuperUser.ordinal && index != BottomBarDestination.Module.ordinal) return null
+    val currentState by rememberUpdatedState(state)
+    return remember(index) { { navigationBadgeFor(index, currentState)?.invoke() } }
 }
 
 internal fun navigationBadgeFor(

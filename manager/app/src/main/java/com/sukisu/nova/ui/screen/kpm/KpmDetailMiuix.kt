@@ -37,7 +37,8 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
@@ -53,7 +54,7 @@ fun KpmDetailMiuix(navigator: Navigator, viewModel: KpmDetailViewModel, state: K
                 title = stringResource(R.string.kpm_detail_title),
                 navigationIcon = {
                     IconButton(onClick = { navigator.pop() }) {
-                        Icon(MiuixIcons.Back, null, tint = colorScheme.onBackground)
+                        Icon(MiuixIcons.Symbol.Back.toImageVector(), null, tint = colorScheme.onBackground)
                     }
                 },
             )

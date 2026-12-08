@@ -154,7 +154,7 @@ object AdaptiveThemeStore {
         }
         data.keyColor?.let { repo.keyColor = it }
         data.colorStyle
-            ?.takeIf { runCatching { com.materialkolor.PaletteStyle.valueOf(it) }.isSuccess }
+            ?.takeIf { runCatching { com.sukisu.nova.ui.theme.PaletteStyle.valueOf(it) }.isSuccess }
             ?.let { repo.colorStyle = it }
         data.colorSpec
             ?.takeIf { runCatching { com.materialkolor.dynamiccolor.ColorSpec.SpecVersion.valueOf(it) }.isSuccess }
@@ -213,7 +213,7 @@ object AdaptiveThemeStore {
             data.enableSwipeDismiss?.let { repo.enableSwipeDismiss = it }
             data.enableBlur?.let { repo.enableBlur = it }
             data.enableProgressiveBlur?.let { repo.enableProgressiveBlur = it }
-            data.pagerInterceptionMode?.let { repo.pagerInterceptionMode = it.coerceIn(0, 2) }
+            data.pagerInterceptionMode?.let { repo.pagerInterceptionMode = it.coerceIn(0, 1) }
             data.pageScale?.let { repo.pageScale = it.coerceIn(0.8f, 1.1f) }
             data.moduleDescriptionMaxLines?.let { repo.moduleDescriptionMaxLines = it.coerceIn(1, 5) }
         }

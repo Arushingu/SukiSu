@@ -80,6 +80,7 @@ import com.sukisu.nova.ui.util.BlurredBar
 import com.sukisu.nova.ui.util.SulogEntry
 import com.sukisu.nova.ui.util.SulogEventFilter
 import com.sukisu.nova.ui.util.rememberBlurBackdrop
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.DropdownImpl
 import top.yukonga.miuix.kmp.basic.Icon
@@ -94,10 +95,10 @@ import com.sukisu.nova.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.ArrowRight
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Delete
-import top.yukonga.miuix.kmp.icon.extended.Filter
+import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Filter
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
@@ -172,7 +173,7 @@ fun SulogScreenMiuix(
                                     modifier = Modifier.graphicsLayer {
                                         if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
                                     },
-                                    imageVector = MiuixIcons.Back,
+                                    imageVector = MiuixIcons.Symbol.Back.toImageVector(),
                                     contentDescription = null,
                                     tint = colorScheme.onSurface,
                                 )
@@ -184,7 +185,7 @@ fun SulogScreenMiuix(
                                 onClick = actions.onCleanFile,
                             ) {
                                 Icon(
-                                    imageVector = MiuixIcons.Delete,
+                                    imageVector = MiuixIcons.Symbol.Delete.toImageVector(),
                                     tint = colorScheme.onSurface,
                                     contentDescription = stringResource(R.string.sulog_clean_title),
                                 )
@@ -220,7 +221,7 @@ fun SulogScreenMiuix(
                                     holdDownState = showFilterPopup.value,
                                 ) {
                                     Icon(
-                                        imageVector = MiuixIcons.Filter,
+                                        imageVector = MiuixIcons.Symbol.Filter.toImageVector(),
                                         tint = colorScheme.onSurface,
                                         contentDescription = stringResource(R.string.sulog_filter_title),
                                     )
@@ -531,7 +532,7 @@ private fun SulogEntryCard(
                     }
                     .padding(start = 8.dp)
                     .size(width = 10.dp, height = 16.dp),
-                imageVector = MiuixIcons.Basic.ArrowRight,
+                imageVector = MiuixIcons.Symbol.ChevronForward.toImageVector(),
                 contentDescription = null,
                 colorFilter = ColorFilter.tint(colorScheme.onSurfaceVariantActions),
             )

@@ -2,7 +2,7 @@ package com.sukisu.nova.ui.screen.settings
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.saveable.listSaver
-import com.materialkolor.PaletteStyle
+import com.sukisu.nova.ui.theme.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
 import com.sukisu.nova.ui.UiMode
 import com.sukisu.nova.ui.util.BuiltinAppIcons

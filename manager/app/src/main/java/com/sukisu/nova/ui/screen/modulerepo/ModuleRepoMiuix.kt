@@ -64,6 +64,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.res.stringResource
+import com.sukisu.nova.ui.screen.modulerepo.rememberRepoIconLoader
 import com.sukisu.nova.ui.util.customText
 import com.sukisu.nova.ui.util.CustomTextKey
 import androidx.compose.ui.text.font.FontFamily
@@ -101,6 +102,7 @@ import com.sukisu.nova.ui.util.BlurredBar
 import com.sukisu.nova.ui.util.isDownloadAvailable
 import com.sukisu.nova.ui.util.rememberBlurBackdrop
 import com.sukisu.nova.ui.util.rememberContentReady
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.DropdownImpl
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
@@ -123,13 +125,13 @@ import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.FileDownloads
-import top.yukonga.miuix.kmp.icon.extended.HorizontalSplit
-import top.yukonga.miuix.kmp.icon.extended.Link
-import top.yukonga.miuix.kmp.icon.extended.Play
-import top.yukonga.miuix.kmp.icon.extended.Sort
-import top.yukonga.miuix.kmp.icon.extended.TopDownloads
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.FileDownloads
+import top.yukonga.miuix.kmp.icon.symbol.HorizontalSplit
+import top.yukonga.miuix.kmp.icon.symbol.Link
+import top.yukonga.miuix.kmp.icon.symbol.Play
+import top.yukonga.miuix.kmp.icon.symbol.Sort1
+import top.yukonga.miuix.kmp.icon.symbol.TopDownloads
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
@@ -157,6 +159,7 @@ fun ModuleRepoScreenMiuix(
     }
 
     val enableBlur = LocalEnableBlur.current
+    val iconLoader = rememberRepoIconLoader()
     val backdrop = rememberBlurBackdrop(enableBlur)
     val blurActive = backdrop != null
     val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
@@ -205,7 +208,7 @@ fun ModuleRepoScreenMiuix(
                                 holdDownState = showSortPopup.value
                             ) {
                                 Icon(
-                                    imageVector = MiuixIcons.Sort,
+                                    imageVector = MiuixIcons.Symbol.Sort1.toImageVector(),
                                     tint = colorScheme.onSurface,
                                     contentDescription = stringResource(R.string.menu_sort),
                                 )
@@ -220,7 +223,7 @@ fun ModuleRepoScreenMiuix(
                                     modifier = Modifier.graphicsLayer {
                                         if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
                                     },
-                                    imageVector = MiuixIcons.Back,
+                                    imageVector = MiuixIcons.Symbol.Back.toImageVector(),
                                     contentDescription = null,
                                     tint = colorScheme.onSurface
                                 )
@@ -285,7 +288,7 @@ fun ModuleRepoScreenMiuix(
                             Column {
                                 if (module.moduleName.isNotEmpty()) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        RepoModuleIcon(module.iconUrl, Modifier.padding(end = 8.dp))
+                                        RepoModuleIcon(iconLoader, module.iconUrl, Modifier.padding(end = 8.dp))
                                         Row(
                                             modifier = Modifier.weight(1f),
                                             verticalAlignment = Alignment.CenterVertically,
@@ -445,7 +448,7 @@ fun ModuleRepoScreenMiuix(
                                     Column {
                                         if (module.moduleName.isNotEmpty()) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                                RepoModuleIcon(module.iconUrl, Modifier.padding(end = 8.dp))
+                                                RepoModuleIcon(iconLoader, module.iconUrl, Modifier.padding(end = 8.dp))
                                                 Text(
                                                     text = module.moduleName,
                                                     fontSize = 17.sp,
@@ -558,7 +561,7 @@ private fun RepoStarsMiuix(stars: Int?, modifier: Modifier = Modifier) {
     if (stars == null || stars <= 0) return
     Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier) {
         Icon(
-            imageVector = MiuixIcons.TopDownloads,
+            imageVector = MiuixIcons.Symbol.TopDownloads.toImageVector(),
             contentDescription = stringResource(R.string.module_repos_sort_stars),
             tint = colorScheme.onSurfaceVariantSummary,
             modifier = Modifier.size(16.dp)
@@ -1048,7 +1051,7 @@ private fun ReleaseZipRowMiuix(
                 ) {
                     Icon(
                         modifier = Modifier.size(20.dp),
-                        imageVector = if (downloadedUri != null && isScript) MiuixIcons.Play else MiuixIcons.FileDownloads,
+                        imageVector = if (downloadedUri != null && isScript) MiuixIcons.Symbol.Play.toImageVector() else MiuixIcons.Symbol.FileDownloads.toImageVector(),
                         tint = actionIconTint,
                         contentDescription = label
                     )
@@ -1100,7 +1103,7 @@ private fun InfoRowMiuix(
             ) {
                 Icon(
                     modifier = Modifier.size(20.dp),
-                    imageVector = MiuixIcons.Link,
+                    imageVector = MiuixIcons.Symbol.Link.toImageVector(),
                     tint = actionIconTint,
                     contentDescription = null
                 )
@@ -1341,7 +1344,7 @@ fun ModuleRepoDetailScreenMiuix(
                             Icon(
                                 modifier = Modifier.graphicsLayer {
                                     if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                                }, imageVector = MiuixIcons.Back, contentDescription = null, tint = colorScheme.onSurface
+                                }, imageVector = MiuixIcons.Symbol.Back.toImageVector(), contentDescription = null, tint = colorScheme.onSurface
                             )
                         }
                     }, actions = {
@@ -1350,7 +1353,7 @@ fun ModuleRepoDetailScreenMiuix(
                                 onClick = actions.onOpenWebUrl
                             ) {
                                 Icon(
-                                    imageVector = MiuixIcons.HorizontalSplit, contentDescription = null, tint = colorScheme.onBackground
+                                    imageVector = MiuixIcons.Symbol.HorizontalSplit.toImageVector(), contentDescription = null, tint = colorScheme.onBackground
                                 )
                             }
                         }

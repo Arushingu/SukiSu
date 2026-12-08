@@ -140,8 +140,13 @@
     <string name="app_profile_affects_following_apps">Mempengaruhi aplikasi berikut</string>
     <string name="settings_check_update">Periksa pembaruan</string>
     <string name="settings_check_update_summary">Secara otomatis memeriksa pembaruan saat membuka aplikasi</string>
-    <string name="settings_enable_predictive_back">Gerakan kembali prediktif</string>
-    <string name="settings_enable_predictive_back_summary">Aktifkan dukungan gerakan kembali prediktif</string>
+    <string name="settings_enable_predictive_back">Gestur kembali prediktif</string>
+    <string name="settings_enable_predictive_back_summary">Aktifkan dukungan gestur kembali prediktif</string>
+    <string name="settings_enable_swipe_dismiss">Gestur geser kembali</string>
+    <string name="settings_enable_swipe_dismiss_summary">Geser dari tepi layar untuk kembali ke halaman sebelumnya</string>
+    <string name="settings_pager_gesture_mode">Mode gestur halaman</string>
+    <string name="settings_pager_gesture_native">Bawaan</string>
+    <string name="settings_pager_gesture_cross_axis">Sumbu silang</string>
     <string name="settings_module_check_update">Periksa pembaruan modul</string>
     <string name="grant_root_failed">Gagal memberikan akses Root!</string>
     <string name="home_pr_build_warning">Ini adalah build PR debug untuk permintaan perubahan. JANGAN gunakan di lingkungan produksi!</string>
@@ -339,11 +344,6 @@
     <string name="about_contributors">Kontributor utama</string>
     <string name="about_contributors_hint">Tarik untuk menjelajah, cubit untuk memperbesar, ketuk avatar untuk membuka profil.</string>
     <string name="about_wordmark_hint">Setiap huruf merupakan nama kontributor. Cubit untuk memperbesar.</string>
-    <string name="settings_enable_swipe_dismiss">Gestur geser kembali</string>
-    <string name="settings_enable_swipe_dismiss_summary">Geser dari tepi untuk kembali ke halaman sebelumnya.</string>
-    <string name="settings_pager_gesture_mode">Mode gestur pager</string>
-    <string name="settings_pager_gesture_native">Default</string>
-    <string name="settings_pager_gesture_cross_axis">Sumbu silang</string>
     <string name="settings_pager_gesture_ios_like">Mirip iOS</string>
     <string name="settings_auto_delete_module_zip">Hapus zip modul setelah pemasangan</string>
     <string name="settings_auto_delete_module_zip_summary">Secara otomatis menghapus zip modul setelah pemasangan berhasil, termasuk pembaruan, pemasangan repositori, dan berkas yang Anda pilih secara manual.</string>

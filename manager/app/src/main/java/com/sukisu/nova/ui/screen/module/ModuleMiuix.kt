@@ -156,11 +156,12 @@ import com.sukisu.nova.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Delete
-import top.yukonga.miuix.kmp.icon.extended.Download
-import top.yukonga.miuix.kmp.icon.extended.Sort
-import top.yukonga.miuix.kmp.icon.extended.Undo
-import top.yukonga.miuix.kmp.icon.extended.UploadCloud
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Download
+import top.yukonga.miuix.kmp.icon.symbol.Sort1
+import top.yukonga.miuix.kmp.icon.symbol.Undo
+import top.yukonga.miuix.kmp.icon.symbol.UploadCloud
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -300,7 +301,7 @@ fun ModulePagerMiuix(
                                     holdDownState = showTopPopup.value
                                 ) {
                                     Icon(
-                                        imageVector = MiuixIcons.Sort,
+                                        imageVector = MiuixIcons.Symbol.Sort1.toImageVector(),
                                         tint = colorScheme.onSurface,
                                         contentDescription = null
                                     )
@@ -404,7 +405,7 @@ fun ModulePagerMiuix(
                                 onClick = actions.onOpenRepo,
                             ) {
                                 Icon(
-                                    imageVector = MiuixIcons.Download,
+                                    imageVector = MiuixIcons.Symbol.Download.toImageVector(),
                                     tint = colorScheme.onSurface,
                                     contentDescription = null
                                 )
@@ -750,7 +751,7 @@ private fun ModuleShortcutDialog(
                             modifier = Modifier.padding(start = 12.dp)
                         ) {
                             Icon(
-                                imageVector = MiuixIcons.Undo,
+                                imageVector = MiuixIcons.Symbol.Undo.toImageVector(),
                                 contentDescription = null,
                                 tint = colorScheme.onSurface,
                                 modifier = Modifier.size(28.dp),
@@ -1211,7 +1212,7 @@ fun ModuleItem(
                         ) {
                             Icon(
                                 modifier = Modifier.size(20.dp),
-                                imageVector = MiuixIcons.UploadCloud,
+                                imageVector = MiuixIcons.Symbol.UploadCloud.toImageVector(),
                                 tint = updateTint,
                                 contentDescription = stringResource(R.string.module_update),
                             )
@@ -1246,9 +1247,9 @@ fun ModuleItem(
                         Icon(
                             modifier = Modifier.size(20.dp),
                             imageVector = if (module.remove) {
-                                MiuixIcons.Undo
+                                MiuixIcons.Symbol.Undo.toImageVector()
                             } else {
-                                MiuixIcons.Delete
+                                MiuixIcons.Symbol.Delete.toImageVector()
                             },
                             tint = actionIconTint,
                             contentDescription = null

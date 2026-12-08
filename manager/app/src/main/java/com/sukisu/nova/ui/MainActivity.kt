@@ -98,7 +98,11 @@ import com.sukisu.nova.ui.component.background.DynamicWallpaperTransform
 import com.sukisu.nova.ui.component.bottombar.BottomBar
 import com.sukisu.nova.ui.component.bottombar.MainPagerState
 import com.sukisu.nova.ui.component.bottombar.NavigationBadgeState
-import com.sukisu.nova.ui.component.bottombar.SideRail
+import com.sukisu.nova.ui.component.bottombar.NavigationRailMaterial
+import com.sukisu.nova.ui.component.bottombar.NavigationRailMiuix
+import com.sukisu.nova.ui.component.bottombar.rememberMiuixNavigationRailState
+import com.sukisu.nova.ui.component.dialog.GlassModalFocusHost
+import com.sukisu.nova.ui.component.miuix.GlassMenuHost
 import com.sukisu.nova.ui.component.bottombar.rememberMainPagerState
 import com.sukisu.nova.ui.component.bottombar.useNavigationRail
 import com.sukisu.nova.ui.kernelFlash.KernelFlashScreen
@@ -165,6 +169,7 @@ import com.sukisu.nova.ui.util.LocaleHelper
 import com.sukisu.nova.ui.util.ThemeTrialManager
 import com.sukisu.nova.ui.util.getSuperuserCount
 import com.sukisu.nova.ui.util.install
+import com.sukisu.nova.ui.util.LocalPageBackdrop
 import com.sukisu.nova.ui.util.rememberBlurBackdrop
 import com.sukisu.nova.ui.util.rememberContentReady
 import com.sukisu.nova.ui.viewmodel.MainActivityViewModel
@@ -180,7 +185,7 @@ import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
 import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
 import top.yukonga.miuix.kmp.nav.transition.NavSwipeDirection
 import top.yukonga.miuix.kmp.nav.transition.NavTransitions
-import top.yukonga.miuix.kmp.shader.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PagerGestureNestedScrollConnection
 import top.yukonga.miuix.kmp.utils.PagerInterceptionMode
@@ -734,9 +739,28 @@ class MainActivity : ComponentActivity() {
                                 containerColor = if (hasCustomBackground) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer
                             ) { navDisplay() }
 
-                            UiMode.Miuix -> Scaffold(
-                                containerColor = if (hasCustomBackground) Color.Transparent else MiuixTheme.colorScheme.surface
-                            ) { navDisplay() }
+                            UiMode.Miuix -> {
+                                // Glass dialogs, menus and search sample the page they cover; the
+                                // capture has to wrap the navigation host or the frost is empty.
+                                val pageBackdrop = rememberBlurBackdrop(uiState.enableBlur)
+                                Scaffold(
+                                    containerColor = if (hasCustomBackground) Color.Transparent else MiuixTheme.colorScheme.surface
+                                ) {
+                                    CompositionLocalProvider(LocalPageBackdrop provides pageBackdrop) {
+                                        GlassModalFocusHost(activeDestination = navigator.current()) {
+                                            GlassMenuHost {
+                                                Box(
+                                                    Modifier.then(
+                                                        if (pageBackdrop != null) Modifier.layerBackdrop(pageBackdrop) else Modifier
+                                                    )
+                                                ) {
+                                                    navDisplay()
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
 
                         if (!splashDismissed) {
@@ -766,7 +790,7 @@ val LocalMainPagerState = staticCompositionLocalOf<MainPagerState> { error("Loca
 fun MainScreen(
     initialPage: Int = 0,
     moduleViewModel: ModuleViewModel,
-    pagerInterceptionMode: Int = PagerInterceptionMode.CrossAxisInterceptor.ordinal,
+    pagerInterceptionMode: Int = PagerInterceptionMode.CrossAxis.ordinal,
     onPageChanged: (Int) -> Unit = {},
 ) {
     val navController = LocalNavigator.current
@@ -775,10 +799,12 @@ fun MainScreen(
     val enableFloatingBottomBar = LocalEnableFloatingBottomBar.current
     val enableFloatingBottomBarBlur = LocalEnableFloatingBottomBarBlur.current
     val useNavigationRail = useNavigationRail(enableFloatingBottomBar)
+    val railMode = LocalUiMode.current == UiMode.Miuix && Natives.isFullFeatured()
+    val glassRailState = if (useNavigationRail && railMode) rememberMiuixNavigationRailState() else null
     val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { MainPagerConfig.PAGE_COUNT })
     val mainPagerState = rememberMainPagerState(
         pagerState = pagerState,
-        animatePageChanges = !useNavigationRail,
+        animatePageChanges = { glassRailState?.let { !it.expanded } ?: !useNavigationRail },
     )
     // The AI assistant can request a tab from outside MainScreen; follow the
     // selected page when it changes without a pager gesture.
@@ -791,7 +817,7 @@ fun MainScreen(
     val pagerMode = PagerInterceptionMode.entries.getOrElse(pagerInterceptionMode) {
         PagerInterceptionMode.Native
     }
-    val interceptPagerGestures = pagerMode == PagerInterceptionMode.CrossAxisInterceptor
+    val interceptPagerGestures = pagerMode == PagerInterceptionMode.CrossAxis
     var userScrollEnabled by remember(isFullFeatured) { mutableStateOf(isFullFeatured) }
 
     val enableNavigationBadge = LocalEnableNavigationBadge.current
@@ -886,12 +912,17 @@ fun MainScreen(
         LocalMainPagerState provides mainPagerState
     ) {
         val contentReady = rememberContentReady()
+        val pagerFlingBehavior = flingBehavior(
+            state = mainPagerState.pagerState,
+            snapAnimationSpec = PagerNavigationSpringSpec,
+        )
         val pagerContent = @Composable { bottomInnerPadding: Dp ->
             Box(modifier = if (blurBackdrop != null) Modifier.layerBackdrop(blurBackdrop) else Modifier) {
                 HorizontalPager(
                     modifier = Modifier
                         .pagerGestureOverride(
                             pagerState = mainPagerState.pagerState,
+                            flingBehavior = pagerFlingBehavior,
                             mode = pagerMode,
                             enabled = userScrollEnabled,
                         )
@@ -909,10 +940,7 @@ fun MainScreen(
                             orientation = androidx.compose.foundation.gestures.Orientation.Horizontal,
                         )
                     },
-                    flingBehavior = flingBehavior(
-                        state = mainPagerState.pagerState,
-                        snapAnimationSpec = PagerNavigationSpringSpec,
-                    ),
+                    flingBehavior = pagerFlingBehavior,
                 ) { page ->
                     val isCurrentPage = page == settledPage
                     when (page) {
@@ -935,7 +963,7 @@ fun MainScreen(
                     containerColor = if (hasCustomBackground) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer
                 ) {
                     Row {
-                        SideRail(navigationBadge)
+                        NavigationRailMaterial(navigationBadge)
                         Box(
                             modifier = Modifier
                                 .weight(1f)
@@ -949,12 +977,11 @@ fun MainScreen(
                 UiMode.Miuix -> Scaffold(
                     containerColor = if (hasCustomBackground) Color.Transparent else MiuixTheme.colorScheme.surface
                 ) { _ ->
-                    Row {
-                        SideRail(navigationBadge)
+                    if (glassRailState != null) {
+                        NavigationRailMiuix(navigationBadge, glassRailState) { pagerContent(navBarBottomPadding) }
+                    } else {
                         Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .consumeWindowInsets(startInsets)
+                            modifier = Modifier.consumeWindowInsets(startInsets)
                         ) {
                             pagerContent(navBarBottomPadding)
                         }
