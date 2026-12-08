@@ -50,11 +50,13 @@ class KernelSUApplication : Application(), ViewModelStoreOwner, coil.ImageLoader
 
         @SuppressLint("PrivateApi")
         fun setEnableOnBackInvokedCallback(appInfo: ApplicationInfo, enable: Boolean) {
-            runCatching {
+            try {
                 val applicationInfoClass = ApplicationInfo::class.java
                 val method = applicationInfoClass.getDeclaredMethod("setEnableOnBackInvokedCallback", Boolean::class.javaPrimitiveType)
                 method.isAccessible = true
                 method.invoke(appInfo, enable)
+            } catch (error: ReflectiveOperationException) {
+                Log.w("KernelSUApplication", "Could not configure predictive back", error)
             }
         }
     }

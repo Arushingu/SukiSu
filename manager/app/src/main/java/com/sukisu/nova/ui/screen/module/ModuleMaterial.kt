@@ -640,7 +640,7 @@ private fun ModuleList(
     onModuleAddShortcut: (Module, ShortcutType) -> Unit,
     onShowInfo: (Module) -> Unit,
     reorderEnabled: Boolean = false,
-    closeSearch: () -> Unit? = {},
+    closeSearch: () -> Unit = {},
     header: (@Composable () -> Unit)? = null,
 ) {
     val loadingDialog = rememberLoadingDialog()
@@ -683,7 +683,6 @@ private fun ModuleList(
                         } else {
                             actions.onRequestUninstallConfirmation(module)
                         }
-                    },
                     onCheckChanged = {
                         actions.onToggleModule(module)
                     },
@@ -820,8 +819,7 @@ private fun ModuleShortcutSheet(
                 }
             }
             OutlinedTextField(
-                value = shortcutState.name,
-                onValueChange = shortcutState::updateName,
+                state = shortcutState.nameField,
                 label = { Text(stringResource(id = R.string.module_shortcut_name_label)) },
                 modifier = Modifier
                     .fillMaxWidth()
