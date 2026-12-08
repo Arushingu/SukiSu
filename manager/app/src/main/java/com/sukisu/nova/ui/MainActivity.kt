@@ -66,13 +66,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -100,10 +104,12 @@ import com.sukisu.nova.ui.component.bottombar.MainPagerState
 import com.sukisu.nova.ui.component.bottombar.NavigationBadgeState
 import com.sukisu.nova.ui.component.bottombar.NavigationRailMaterial
 import com.sukisu.nova.ui.component.bottombar.NavigationRailMiuix
+import com.sukisu.nova.ui.component.bottombar.WithMiuixPageRailInsets
 import com.sukisu.nova.ui.component.bottombar.rememberMiuixNavigationRailState
 import com.sukisu.nova.ui.component.dialog.GlassModalFocusHost
 import com.sukisu.nova.ui.component.miuix.GlassMenuHost
 import com.sukisu.nova.ui.component.bottombar.rememberMainPagerState
+import com.sukisu.nova.ui.component.bottombar.rememberMaterialNavigationRailState
 import com.sukisu.nova.ui.component.bottombar.useNavigationRail
 import com.sukisu.nova.ui.kernelFlash.KernelFlashScreen
 import com.sukisu.nova.ui.navigation3.IntentDispatcher
@@ -799,8 +805,22 @@ fun MainScreen(
     val enableFloatingBottomBar = LocalEnableFloatingBottomBar.current
     val enableFloatingBottomBarBlur = LocalEnableFloatingBottomBarBlur.current
     val useNavigationRail = useNavigationRail(enableFloatingBottomBar)
-    val railMode = LocalUiMode.current == UiMode.Miuix && Natives.isFullFeatured()
+    val uiMode = LocalUiMode.current
+    val isFullFeatured = Natives.isFullFeatured()
+    val railMode = uiMode == UiMode.Miuix && isFullFeatured
     val glassRailState = if (useNavigationRail && railMode) rememberMiuixNavigationRailState() else null
+    val materialRailState = if (useNavigationRail && uiMode == UiMode.Material && isFullFeatured) {
+        rememberMaterialNavigationRailState()
+    } else {
+        null
+    }
+    val railAnimating: (() -> Boolean)? = remember(glassRailState, materialRailState) {
+        when {
+            glassRailState != null -> ({ glassRailState.progress != if (glassRailState.expanded) 1f else 0f })
+            materialRailState != null -> ({ materialRailState.isAnimating })
+            else -> null
+        }
+    }
     val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { MainPagerConfig.PAGE_COUNT })
     val mainPagerState = rememberMainPagerState(
         pagerState = pagerState,
@@ -943,11 +963,13 @@ fun MainScreen(
                     flingBehavior = pagerFlingBehavior,
                 ) { page ->
                     val isCurrentPage = page == settledPage
-                    when (page) {
-                        0 -> if (contentReady || isCurrentPage) HomePager(navController, bottomInnerPadding, isCurrentPage)
-                        1 -> if (contentReady || isCurrentPage) SuperUserPager(navController, bottomInnerPadding, isCurrentPage)
-                        2 -> if (contentReady || isCurrentPage) ModulePager(bottomInnerPadding, isCurrentPage, moduleViewModel)
-                        3 -> if (contentReady || isCurrentPage) SettingPager(navController, bottomInnerPadding, isCurrentPage)
+                    MainPagerPage(page, uiMode, railAnimating) {
+                        when (page) {
+                            0 -> if (contentReady || isCurrentPage) HomePager(navController, bottomInnerPadding, isCurrentPage)
+                            1 -> if (contentReady || isCurrentPage) SuperUserPager(navController, bottomInnerPadding, isCurrentPage)
+                            2 -> if (contentReady || isCurrentPage) ModulePager(bottomInnerPadding, isCurrentPage, moduleViewModel)
+                            3 -> if (contentReady || isCurrentPage) SettingPager(navController, bottomInnerPadding, isCurrentPage)
+                        }
                     }
                 }
             }
@@ -963,7 +985,9 @@ fun MainScreen(
                     containerColor = if (hasCustomBackground) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer
                 ) {
                     Row {
-                        NavigationRailMaterial(navigationBadge)
+                        if (materialRailState != null) {
+                            NavigationRailMaterial(navigationBadge, materialRailState)
+                        }
                         Box(
                             modifier = Modifier
                                 .weight(1f)
@@ -1020,6 +1044,49 @@ fun MainScreen(
         }
     }
 }
+
+@Composable
+private fun MainPagerPage(
+    page: Int,
+    uiMode: UiMode,
+    railAnimating: (() -> Boolean)?,
+    content: @Composable () -> Unit,
+) {
+    if (railAnimating == null) {
+        content()
+        return
+    }
+
+    val pagerState = LocalMainPagerState.current.pagerState
+    val freeze = remember(pagerState, page, railAnimating) {
+        derivedStateOf {
+            kotlin.math.abs(page - pagerState.currentPage - pagerState.currentPageOffsetFraction) >= 1f && railAnimating()
+        }
+    }
+    // Update preloaded pages at rest, before the next swipe can expose their old layout.
+    val shouldFreeze = remember(freeze) { { freeze.value } }
+    when (uiMode) {
+        UiMode.Miuix -> WithMiuixPageRailInsets(shouldFreeze, content)
+        UiMode.Material -> Box(remember(shouldFreeze) { Modifier.keepPageWidthWhileFrozen(shouldFreeze) }) { content() }
+    }
+}
+
+private fun Modifier.keepPageWidthWhileFrozen(freeze: () -> Boolean): Modifier {
+    var lastWidth: Constraints? = null
+    return clipToBounds().layout { measurable, constraints ->
+        val held = lastWidth
+        val used = if (freeze() && held != null) {
+            constraints.copy(minWidth = held.minWidth, maxWidth = held.maxWidth)
+        } else {
+            constraints.also { lastWidth = it }
+        }
+        val placeable = measurable.measure(used)
+        layout(constraints.constrainWidth(placeable.width), placeable.height) {
+            placeable.placeRelative(0, 0)
+        }
+    }
+}
+
 
 @Composable
 private fun MainScreenBackHandler(
