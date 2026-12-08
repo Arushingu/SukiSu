@@ -200,7 +200,6 @@ fun SearchStatus.SearchPager(
                         ) {
                             onSearchStatusChange(
                                 searchStatus.copy(
-                                    searchText = "",
                                     current = SearchStatus.Status.COLLAPSING
                                 )
                             )
@@ -214,7 +213,6 @@ fun SearchStatus.SearchPager(
                         onBackCompleted = {
                             onSearchStatusChange(
                                 searchStatus.copy(
-                                    searchText = "",
                                     current = SearchStatus.Status.COLLAPSING
                                 )
                             )
