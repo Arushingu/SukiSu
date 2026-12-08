@@ -3,9 +3,7 @@ package com.sukisu.nova.ui.screen.modulerepo
 import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -76,6 +74,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import com.sukisu.nova.ui.component.markdown.LazyDocumentColumn
+import com.sukisu.nova.ui.component.markdown.NativeDocumentContent
+import com.sukisu.nova.ui.component.markdown.rememberNativeDocument
 import com.sukisu.nova.R
 import com.sukisu.nova.data.model.RepoModule
 import com.sukisu.nova.data.model.RepoRelease
@@ -84,7 +85,6 @@ import com.sukisu.nova.ui.component.ScrollToTopOnChange
 import com.sukisu.nova.ui.component.SearchStatus
 import com.sukisu.nova.ui.component.dialog.ConfirmDialogHandle
 import com.sukisu.nova.ui.component.dialog.rememberConfirmDialog
-import com.sukisu.nova.ui.component.markdown.GithubMarkdown
 import com.sukisu.nova.ui.component.miuix.AppCard
 import com.sukisu.nova.ui.component.miuix.AppScaffold
 import com.sukisu.nova.ui.component.miuix.SearchBarFake
@@ -693,10 +693,13 @@ private fun ReadmePage(
     innerPadding: PaddingValues, scrollBehavior: ScrollBehavior, backdrop: LayerBackdrop?
 ) {
     val layoutDirection = LocalLayoutDirection.current
-    val isReady = rememberContentReady()
     val detail = state.detail
+    val listState = rememberLazyListState()
     Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
-        LazyColumn(
+        LazyDocumentColumn(
+            content = if (state.notInIndex) null else detail?.readmeHtml,
+            baseUrl = detail?.readmeBaseUrl,
+            state = listState,
             modifier = Modifier
                 .fillMaxHeight()
                 .scrollEndHaptic()
@@ -708,83 +711,30 @@ private fun ReadmePage(
                 end = innerPadding.calculateEndPadding(layoutDirection),
                 bottom = innerPadding.calculateBottomPadding(),
             ),
-            overscrollEffect = null,
+            notice = if (detail?.fromCache == true) {
+                { CachedDetailNoticeMiuix(Modifier.padding(horizontal = 24.dp).padding(top = 6.dp)) }
+            } else null,
         ) {
-            if (detail?.fromCache == true) {
-                item(key = "__notice_cached", contentType = "notice") {
-                    CachedDetailNoticeMiuix(
-                        Modifier
-                            .padding(horizontal = 24.dp)
-                            .padding(top = 6.dp)
-                    )
-                }
-            }
-            item {
-                if (!detailStatusMiuix(state, onRetry) || detail == null) return@item
-                val readmeHtml = detail.readmeHtml
-                if (readmeHtml != null) {
-                    var loaded by remember(readmeHtml) { mutableStateOf(false) }
-                    val alpha by animateFloatAsState(
-                        targetValue = if (loaded) 1f else 0f,
-                        animationSpec = tween(durationMillis = 300),
-                        label = "MiuixReadmeAlpha",
-                    )
-                    val placeholderAlpha by animateFloatAsState(
-                        targetValue = if (loaded) 0f else 1f,
-                        animationSpec = tween(durationMillis = 150),
-                        label = "MiuixReadmePlaceholderAlpha",
-                    )
-                    Box {
-                        if (isReady) {
-                            Box(modifier = Modifier.graphicsLayer { this.alpha = alpha }) {
-                                GithubMarkdown(
-                                    content = readmeHtml,
-                                    onLoadingChange = { loaded = !it },
-                                    restrictedBaseUrl = detail.readmeBaseUrl,
-                                )
-                            }
-                        }
-                        if (placeholderAlpha > 0f) {
-                            Box(
-                                modifier = Modifier
-                                    .fillParentMaxSize()
-                                    .graphicsLayer { this.alpha = placeholderAlpha },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                InfiniteProgressIndicator()
-                            }
-                        }
-                    }
-                    return@item
-                }
-                Box(
-                    modifier = Modifier.fillParentMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (detail.readmeFailed) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = stringResource(R.string.module_repo_readme_failed),
-                                color = colorScheme.onSurfaceVariantSummary,
-                            )
-                            Spacer(Modifier.height(12.dp))
-                            TextButton(
-                                text = stringResource(R.string.network_retry),
-                                onClick = onRetry,
-                            )
-                        }
-                    } else {
+            if (!detailStatusMiuix(state, onRetry) || detail == null) return@LazyDocumentColumn
+            Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
+                when {
+                    detail.readmeHtml != null -> InfiniteProgressIndicator()
+                    detail.readmeFailed -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = stringResource(R.string.module_repo_no_readme),
+                            text = stringResource(R.string.module_repo_readme_failed),
                             color = colorScheme.onSurfaceVariantSummary,
                         )
+                        Spacer(Modifier.height(12.dp))
+                        TextButton(text = stringResource(R.string.network_retry), onClick = onRetry)
                     }
+                    else -> Text(
+                        text = stringResource(R.string.module_repo_no_readme),
+                        color = colorScheme.onSurfaceVariantSummary,
+                    )
                 }
             }
-            item { Spacer(Modifier.height(12.dp)) }
         }
     }
-}
 
 @Composable
 fun ReleasesPage(
@@ -872,53 +822,18 @@ fun ReleasesPage(
                                     .align(Alignment.Top)
                             )
                         }
-                        val changelog = rel.changelogHtml
+                        val changelog = rememberNativeDocument(rel.changelogHtml.takeIf { loadChangelogs })
                         if (changelog != null) {
-                            Column {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp),
-                                    thickness = 0.5.dp,
-                                    color = colorScheme.outline.copy(alpha = 0.5f)
-                                )
-                                val descReady = rememberContentReady()
-                                var descLoaded by remember(changelog) { mutableStateOf(false) }
-                                val descAlpha by animateFloatAsState(
-                                    targetValue = if (descLoaded) 1f else 0f,
-                                    animationSpec = tween(durationMillis = 300),
-                                    label = "MiuixReleaseDescAlpha",
-                                )
-                                val descPlaceholderAlpha by animateFloatAsState(
-                                    targetValue = if (descLoaded) 0f else 1f,
-                                    animationSpec = tween(durationMillis = 150),
-                                    label = "MiuixDescPlaceholderAlpha",
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .animateContentSize(animationSpec = tween(durationMillis = 300)),
-                                ) {
-                                    if (descReady) {
-                                        Box(modifier = Modifier.graphicsLayer { this.alpha = descAlpha }) {
-                                            GithubMarkdown(
-                                                content = changelog,
-                                                onLoadingChange = { descLoaded = !it },
-                                                restrictedBaseUrl = detail.readmeBaseUrl,
-                                            )
-                                        }
-                                    }
-                                    if (descPlaceholderAlpha > 0f) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(72.dp)
-                                                .graphicsLayer { this.alpha = descPlaceholderAlpha },
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            InfiniteProgressIndicator()
-                                        }
-                                    }
-                                }
-                            }
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp),
+                                thickness = 0.5.dp,
+                                color = colorScheme.outline.copy(alpha = 0.5f)
+                            )
+                            NativeDocumentContent(
+                                document = changelog,
+                                baseUrl = detail.readmeBaseUrl,
+                                modifier = Modifier.padding(16.dp),
+                            )
                         }
                         HorizontalDivider(
                             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
@@ -1323,6 +1238,11 @@ fun ModuleRepoDetailScreenMiuix(
     val tabRowHeight = 40.dp
     val dynamicTopPadding = remember(scrollBehavior) {
         { 12.dp * (1f - scrollBehavior.state.collapsedFraction) }
+    }
+    var loadChangelogs by remember(pagerState) { mutableStateOf(pagerState.settledPage == 1) }
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.targetPage }.first { it == 1 }
+        loadChangelogs = true
     }
     val coroutineScope = rememberCoroutineScope()
 
