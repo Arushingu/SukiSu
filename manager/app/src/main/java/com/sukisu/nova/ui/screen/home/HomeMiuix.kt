@@ -536,7 +536,7 @@ private fun ActiveStatusCard(
                 } else {
                     backgroundAwareColor(
                         when {
-                            isDynamicColor -> colorScheme.secondaryContainer
+                            isDynamicColor -> colorScheme.secondaryContainerVariant
                             isDark -> Color(0xFF1A3825)
                             else -> Color(0xFFDFFAE4)
                         }
@@ -636,7 +636,14 @@ private fun InactiveStatusCard(
 ) {
     AppCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = backgroundAwareCardColors(),
+        colors = if (isDynamicColor) {
+            backgroundAwareCardColors(
+                color = colorScheme.errorContainer,
+                contentColor = colorScheme.onErrorContainer,
+            )
+        } else {
+            backgroundAwareCardColors()
+        },
         onClick = onClick,
         showIndication = !state.isLateLoadMode,
         pressFeedbackType = PressFeedbackType.Tilt
