@@ -77,8 +77,10 @@ import com.sukisu.nova.ui.component.statustag.StatusTag
 import com.sukisu.nova.ui.theme.LocalBackgroundImagePath
 import com.sukisu.nova.ui.theme.LocalEnableBlur
 import com.sukisu.nova.ui.util.BlurredBar
+import com.sukisu.nova.ui.util.horizontalOnly
 import com.sukisu.nova.ui.util.SulogEntry
 import com.sukisu.nova.ui.util.SulogEventFilter
+import com.sukisu.nova.ui.util.verticalOnly
 import com.sukisu.nova.ui.util.rememberBlurBackdrop
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -286,17 +288,16 @@ fun SulogScreenMiuix(
         },
         contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal),
     ) { innerPadding ->
-        val layoutDirection = LocalLayoutDirection.current
+        val verticalPadding = innerPadding.verticalOnly()
         searchStatus.SearchBox {
             PullToRefresh(
+                modifier = Modifier.padding(innerPadding.horizontalOnly()),
                 isRefreshing = state.isLoading || state.isRefreshing,
                 pullToRefreshState = pullToRefreshState,
                 onRefresh = actions.onRefresh,
                 refreshTexts = refreshTexts,
                 contentPadding = PaddingValues(
-                    top = innerPadding.calculateTopPadding() + 6.dp,
-                    start = innerPadding.calculateStartPadding(layoutDirection),
-                    end = innerPadding.calculateEndPadding(layoutDirection),
+                    top = verticalPadding.calculateTopPadding() + 6.dp,
                 ),
             ) {
                 val latestVisibleEntries = rememberUpdatedState(state.visibleEntries)
@@ -315,9 +316,7 @@ fun SulogScreenMiuix(
                             .overScrollVertical()
                             .nestedScroll(scrollBehavior.nestedScrollConnection),
                         contentPadding = PaddingValues(
-                            top = innerPadding.calculateTopPadding() + 6.dp,
-                            start = innerPadding.calculateStartPadding(layoutDirection),
-                            end = innerPadding.calculateEndPadding(layoutDirection),
+                            top = verticalPadding.calculateTopPadding() + 6.dp,
                         ),
                         overscrollEffect = null,
                     ) {

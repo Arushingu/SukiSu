@@ -36,8 +36,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -89,7 +87,6 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -129,8 +126,9 @@ import com.sukisu.nova.ui.theme.backgroundAwareCardColors
 import com.sukisu.nova.ui.theme.isInDarkTheme
 import com.sukisu.nova.ui.util.BlurredBar
 import com.sukisu.nova.ui.util.getFileName
+import com.sukisu.nova.ui.util.horizontalOnly
 import com.sukisu.nova.ui.util.reboot
-import com.sukisu.nova.ui.util.rememberBlurBackdrop
+import com.sukisu.nova.ui.util.verticalOnly
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -561,7 +559,7 @@ fun ModulePagerMiuix(
             }
             return@AppScaffold
         }
-        val layoutDirection = LocalLayoutDirection.current
+        val verticalPadding = innerPadding.verticalOnly()
         searchStatus.SearchBox {
             val pullToRefreshState = rememberPullToRefreshState()
             val refreshTexts = listOf(
@@ -571,12 +569,11 @@ fun ModulePagerMiuix(
                 stringResource(R.string.refresh_complete),
             )
             val contentPadding = PaddingValues(
-                top = innerPadding.calculateTopPadding() + 6.dp,
-                start = innerPadding.calculateStartPadding(layoutDirection),
-                end = innerPadding.calculateEndPadding(layoutDirection),
+                top = verticalPadding.calculateTopPadding() + 6.dp,
                 bottom = bottomInnerPadding + FloatingActionButtonDefaults.MinHeight + 20.dp + 12.dp,
             )
             PullToRefresh(
+                modifier = Modifier.padding(innerPadding.horizontalOnly()),
                 isRefreshing = uiState.isRefreshing,
                 pullToRefreshState = pullToRefreshState,
                 onRefresh = {
@@ -591,9 +588,7 @@ fun ModulePagerMiuix(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(
-                                top = innerPadding.calculateTopPadding(),
-                                start = innerPadding.calculateStartPadding(layoutDirection),
-                                end = innerPadding.calculateEndPadding(layoutDirection),
+                                top = verticalPadding.calculateTopPadding(),
                                 bottom = bottomInnerPadding
                             ),
                         contentAlignment = Alignment.Center

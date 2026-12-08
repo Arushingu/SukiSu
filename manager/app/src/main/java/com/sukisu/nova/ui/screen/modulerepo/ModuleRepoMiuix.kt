@@ -99,7 +99,9 @@ import com.sukisu.nova.ui.theme.LocalModuleDescriptionMaxLines
 import com.sukisu.nova.ui.theme.backgroundAwareColor
 import com.sukisu.nova.ui.theme.isInDarkTheme
 import com.sukisu.nova.ui.util.BlurredBar
+import com.sukisu.nova.ui.util.horizontalOnly
 import com.sukisu.nova.ui.util.isDownloadAvailable
+import com.sukisu.nova.ui.util.verticalOnly
 import com.sukisu.nova.ui.util.rememberBlurBackdrop
 import com.sukisu.nova.ui.util.rememberContentReady
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -337,7 +339,7 @@ fun ModuleRepoScreenMiuix(
             }
         },
     ) { innerPadding ->
-        val layoutDirection = LocalLayoutDirection.current
+        val verticalPadding = innerPadding.verticalOnly()
         val isLoading = state.modules.isEmpty()
         val hadDataOnEntry = remember { state.modules.isNotEmpty() }
         val contentReady = hadDataOnEntry || rememberContentReady()
@@ -362,6 +364,7 @@ fun ModuleRepoScreenMiuix(
                 stringResource(R.string.refresh_complete),
             )
             PullToRefresh(
+                modifier = Modifier.padding(innerPadding.horizontalOnly()),
                 isRefreshing = state.isRefreshing,
                 pullToRefreshState = pullToRefreshState,
                 onRefresh = {
@@ -370,9 +373,7 @@ fun ModuleRepoScreenMiuix(
                 },
                 refreshTexts = refreshTexts,
                 contentPadding = PaddingValues(
-                    top = innerPadding.calculateTopPadding() + 6.dp,
-                    start = innerPadding.calculateStartPadding(layoutDirection),
-                    end = innerPadding.calculateEndPadding(layoutDirection)
+                    top = verticalPadding.calculateTopPadding() + 6.dp
                 ),
             ) {
                 if (!contentReady || isLoading) {
@@ -380,9 +381,7 @@ fun ModuleRepoScreenMiuix(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(
-                                top = innerPadding.calculateTopPadding(),
-                                start = innerPadding.calculateStartPadding(layoutDirection),
-                                end = innerPadding.calculateEndPadding(layoutDirection),
+                                top = verticalPadding.calculateTopPadding(),
                             ),
                         contentAlignment = Alignment.Center
                     ) {
@@ -416,9 +415,7 @@ fun ModuleRepoScreenMiuix(
                                 .overScrollVertical()
                                 .nestedScroll(scrollBehavior.nestedScrollConnection),
                             contentPadding = PaddingValues(
-                                top = innerPadding.calculateTopPadding() + 6.dp,
-                                start = innerPadding.calculateStartPadding(layoutDirection),
-                                end = innerPadding.calculateEndPadding(layoutDirection)
+                                top = verticalPadding.calculateTopPadding() + 6.dp
                             ),
                             overscrollEffect = null,
                         ) {
