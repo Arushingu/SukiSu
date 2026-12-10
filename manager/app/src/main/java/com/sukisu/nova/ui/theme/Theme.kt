@@ -188,6 +188,7 @@ val LocalTopBarBandProgress = staticCompositionLocalOf { TopBarBandProgressState
 
 val LocalEnableFloatingBottomBar = staticCompositionLocalOf { false }
 
+val LocalEnableFloatingBottomBarBlur = staticCompositionLocalOf { false }
 
 
 val LocalEnableNavigationBadge = staticCompositionLocalOf { true }

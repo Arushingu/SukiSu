@@ -500,6 +500,9 @@ class SettingsRepositoryImpl : SettingsRepository {
         get() = prefs.getBoolean("miuix_pure_black", false)
         set(value) = prefs.edit { putBoolean("miuix_pure_black", value) }
 
+    override var enableFloatingBottomBarBlur: Boolean
+        get() = prefs.getBoolean("enable_floating_bottom_bar_blur", false)
+        set(value) = prefs.edit { putBoolean("enable_floating_bottom_bar_blur", value) }
 
     override var keyColor: Int
         get() = prefs.getInt("key_color", 0)

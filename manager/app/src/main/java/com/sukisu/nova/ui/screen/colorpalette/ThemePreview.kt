@@ -165,6 +165,7 @@ internal data class ThemePreviewSpec(
     val backgroundBlurPercent: Int = 50,
     val backgroundScrimPercent: Int = -35,
     val floatingBottomBar: Boolean = false,
+    val floatingBottomBarBlur: Boolean = false,
     val navigationBadge: Boolean = true,
     val pageScale: Float = 1f,
     val customHomeTitle: String = "",
@@ -1048,6 +1049,8 @@ private fun MiuixPreviewBottomBar(spec: ThemePreviewSpec) {
             MiuixSurface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = CircleShape,
+                // Miuix follows upstream: the floating pill goes glassy whenever the runtime
+                // shader exists, no switch involved.
                 color = if (isRuntimeShaderSupported()) {
                     colors.surfaceContainer.copy(alpha = 0.45f)
                 } else {
@@ -1563,8 +1566,10 @@ private fun MaterialPreviewBottomBar(spec: ThemePreviewSpec) {
         MaterialSurface(
             modifier = Modifier.fillMaxWidth(),
             shape = CircleShape,
-            color = backgroundAwareColor(colors.surfaceContainerHighest),
-            shadowElevation = 6.dp,
+            // MD3e keeps the 液态玻璃 switch, so the preview follows it.
+            color = backgroundAwareColor(colors.surfaceContainerHighest)
+                .let { if (spec.floatingBottomBarBlur) it.copy(alpha = 0.45f) else it },
+            shadowElevation = if (spec.floatingBottomBarBlur) 0.dp else 6.dp,
         ) {
             Row(
                 modifier = Modifier

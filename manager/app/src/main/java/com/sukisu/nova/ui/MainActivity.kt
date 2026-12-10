@@ -162,6 +162,7 @@ import com.sukisu.nova.ui.theme.KernelSUTheme
 import com.sukisu.nova.ui.theme.LocalColorMode
 import com.sukisu.nova.ui.theme.LocalEnableBlur
 import com.sukisu.nova.ui.theme.LocalEnableFloatingBottomBar
+import com.sukisu.nova.ui.theme.LocalEnableFloatingBottomBarBlur
 import com.sukisu.nova.ui.theme.LocalEnableNavigationBadge
 import com.sukisu.nova.ui.theme.LocalEnableProgressiveBlur
 import com.sukisu.nova.ui.theme.LocalModuleDescriptionMaxLines
@@ -363,6 +364,7 @@ class MainActivity : ComponentActivity() {
                 LocalEnableBlur provides uiState.enableBlur,
                 LocalEnableProgressiveBlur provides uiState.enableProgressiveBlur,
                 LocalEnableFloatingBottomBar provides uiState.enableFloatingBottomBar,
+                LocalEnableFloatingBottomBarBlur provides uiState.enableFloatingBottomBarBlur,
                 LocalEnableNavigationBadge provides uiState.enableNavigationBadge,
                 LocalModuleDescriptionMaxLines provides uiState.moduleDescriptionMaxLines,
                 LocalBackgroundImagePath provides effectiveBackgroundPath,
@@ -799,6 +801,7 @@ fun MainScreen(
     val enableBlur = LocalEnableBlur.current
     val enableProgressiveBlur = LocalEnableProgressiveBlur.current
     val enableFloatingBottomBar = LocalEnableFloatingBottomBar.current
+    val enableFloatingBottomBarBlur = LocalEnableFloatingBottomBarBlur.current
     val useNavigationRail = useNavigationRail(enableFloatingBottomBar)
     val railMode = LocalUiMode.current == UiMode.Miuix && Natives.isFullFeatured()
     val glassRailState = if (useNavigationRail && railMode) rememberMiuixNavigationRailState() else null
@@ -898,10 +901,13 @@ fun MainScreen(
         allowProgressive = needsStandardMiuixBarBackdrop || needsFloatingMiuixGlass,
     )
     // The floating pills (Material bar, Miuix floating bar) sample this pager layer for their
-    // liquid glass and/or progressive blur. Rail layouts show no bottom bar at all.
+    // liquid glass and/or progressive blur. Rail layouts show no bottom bar at all. The Miuix
+    // bar decides the glass on the shader alone (upstream behaviour); the Material bar keeps
+    // the 液态玻璃 switch, so only that mode consults it.
     val needsBottomBarBackdrop = !useNavigationRail &&
         (uiMode == UiMode.Material || enableFloatingBottomBar) &&
-        (isRuntimeShaderSupported() || enableProgressiveBlur)
+        (enableProgressiveBlur ||
+            (isRuntimeShaderSupported() && (uiMode != UiMode.Material || enableFloatingBottomBarBlur)))
 
     val backdrop = rememberLayerBackdrop(
         backgroundColor = if (hasCustomBackground) surfaceColor.copy(alpha = cardAlpha) else surfaceColor,

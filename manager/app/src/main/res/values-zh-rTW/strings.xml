@@ -242,6 +242,8 @@
     <string name="settings_progressive_blur_summary">讓頂欄與底欄背後的內容從螢幕邊緣開始逐漸模糊並過渡到清晰。</string>
     <string name="settings_floating_bottom_bar">懸浮底欄</string>
     <string name="settings_floating_bottom_bar_summary">使用 Apple 風格的懸浮底欄</string>
+    <string name="settings_enable_glass">液態玻璃</string>
+    <string name="settings_enable_glass_summary">啟用懸浮底欄的液態玻璃效果</string>
     <string name="show_only_primary_user_apps">僅顯示主要使用者的應用程式</string>
     <string name="settings_auto_jailbreak">自動越獄</string>
     <string name="settings_auto_jailbreak_summary">開機時若偵測到 SELinux 為 Permissive，將自動使用 Magica 提權。需授予本應用程式自動啟動權限！</string>

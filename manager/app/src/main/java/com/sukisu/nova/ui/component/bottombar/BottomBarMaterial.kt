@@ -4,6 +4,7 @@ import top.yukonga.miuix.kmp.theme.LocalContentColor as MiuixLocalContentColor
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.ProgressiveBlur
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import com.sukisu.nova.ui.theme.LocalEnableFloatingBottomBarBlur
 import com.sukisu.nova.ui.theme.LocalEnableProgressiveBlur
 import com.sukisu.nova.ui.component.FloatingBottomBarItem
 import com.sukisu.nova.ui.component.FloatingBottomBar
@@ -93,7 +94,7 @@ fun BottomBarMaterial(
         MaterialNavItem(CustomTextKey.PAGE_SETTINGS, Icons.Filled.Settings, Icons.Outlined.Settings, bottomBarIcons["setting"])
     )
 
-    if (isRuntimeShaderSupported() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    if (LocalEnableFloatingBottomBarBlur.current && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         LiquidBottomBarMaterial(
             backdrop = backdrop,
             items = items,

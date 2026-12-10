@@ -205,6 +205,7 @@ object AdaptiveThemeStore {
                 ?.takeIf { it == "miuix" || it == "material" }
                 ?.let { repo.uiMode = it }
             data.enableFloatingBottomBar?.let { repo.enableFloatingBottomBar = it }
+            data.enableFloatingBottomBarBlur?.let { repo.enableFloatingBottomBarBlur = it }
             data.enableNavigationBadge?.let { repo.enableNavigationBadge = it }
             data.enablePredictiveBack?.let { repo.enablePredictiveBack = it }
             data.enableSwipeDismiss?.let { repo.enableSwipeDismiss = it }

@@ -35,6 +35,7 @@ data class SettingsUiState(
     val enableBlur: Boolean = true,
     val enableProgressiveBlur: Boolean = false,
     val enableFloatingBottomBar: Boolean = false,
+    val enableFloatingBottomBarBlur: Boolean = false,
     val enableNavigationBadge: Boolean = true,
     val pageScale: Float = 1.0f,
     val moduleDescriptionMaxLines: Int = 4,

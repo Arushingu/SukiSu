@@ -378,6 +378,8 @@
     <string name="settings_progressive_blur_summary">Desfoca gradualmente o fundo atrás das barras superior e inferior a partir da borda da tela, dissolvendo-se no conteúdo nítido</string>
     <string name="settings_floating_bottom_bar">Barra inferior flutuante</string>
     <string name="settings_floating_bottom_bar_summary">Usar barra inferior flutuante no estilo Apple.</string>
+    <string name="settings_enable_glass">Vidro líquido</string>
+    <string name="settings_enable_glass_summary">Ativar o efeito de vidro líquido na barra inferior flutuante.</string>
     <string name="show_only_primary_user_apps">Mostrar apenas apps do usuário principal</string>
     <string name="settings_auto_jailbreak">Jailbreak automático</string>
     <string name="settings_auto_jailbreak_summary">Usar o Magica automaticamente para elevar privilégios quando o SELinux Permissivo for detectado na inicialização. Requer conceder a permissão de inicialização automática a este app.</string>
