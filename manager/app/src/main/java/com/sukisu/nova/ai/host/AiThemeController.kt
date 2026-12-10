@@ -75,7 +75,6 @@ object AiThemeController : AiThemeService {
             put("blur", repo.enableBlur)
             put("progressive_blur", repo.enableProgressiveBlur)
             put("floating_bottom_bar", repo.enableFloatingBottomBar)
-            put("floating_bottom_bar_blur", repo.enableFloatingBottomBarBlur)
             put("navigation_badge", repo.enableNavigationBadge)
             put("page_scale", repo.pageScale)
             put("enable_predictive_back", repo.enablePredictiveBack)
@@ -272,19 +271,12 @@ object AiThemeController : AiThemeService {
                     "chat and remove the only AI entry. Change it manually in Settings > Appearance."
             )
 
-            "floating_bottom_bar_blur" -> {
-                require(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    "floating_bottom_bar_blur requires Android 13 (API 33) or newer"
-                }
-                repo.enableFloatingBottomBarBlur = text.toBooleanValue()
-            }
-
             else -> throw IllegalArgumentException(
                 "Unknown theme key '$key'. Allowed: ui_mode, color_mode, miuix_monet, key_color, " +
                     "color_style, color_spec, custom_home_title, app_icon, app_icon_dynamic_color, " +
                     "card_background_alpha, background_blur, background_scrim, " +
                     "extract_color_from_background, use_system_wallpaper, blur, " +
-                    "floating_bottom_bar, floating_bottom_bar_blur, navigation_badge, page_scale, " +
+                    "floating_bottom_bar, navigation_badge, page_scale, " +
                     "predictive_back, swipe_dismiss, pager_mode, module_description_max_lines, " +
                     "show_full_status, hide_home_warnings, home_layout, home_status_alignment, " +
                     "home_status_scale, " +
@@ -429,7 +421,6 @@ object AiThemeController : AiThemeService {
             uiMode = repo.uiMode,
             appIconId = repo.appIconId.takeIf { it in builtinIconIds } ?: BuiltinAppIcons.DEFAULT_ID,
             enableFloatingBottomBar = repo.enableFloatingBottomBar,
-            enableFloatingBottomBarBlur = repo.enableFloatingBottomBarBlur,
             enableNavigationBadge = repo.enableNavigationBadge,
             enablePredictiveBack = repo.enablePredictiveBack,
             enableSwipeDismiss = repo.enableSwipeDismiss,
@@ -548,7 +539,7 @@ object AiThemeController : AiThemeService {
                 "card_background_alpha", "background_blur", "background_scrim",
                 "extract_color_from_background", "use_system_wallpaper", "blur",
                 "progressive_blur",
-                "floating_bottom_bar", "floating_bottom_bar_blur", "navigation_badge",
+                "floating_bottom_bar", "navigation_badge",
                 "page_scale", "predictive_back", "swipe_dismiss", "pager_mode",
                 "module_description_max_lines", "show_full_status", "hide_home_warnings",
             ).forEach { add(it) }

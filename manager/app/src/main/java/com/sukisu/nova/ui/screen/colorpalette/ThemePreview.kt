@@ -140,6 +140,7 @@ import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.basic.Surface as MiuixSurface
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeColorSpec
@@ -164,7 +165,6 @@ internal data class ThemePreviewSpec(
     val backgroundBlurPercent: Int = 50,
     val backgroundScrimPercent: Int = -35,
     val floatingBottomBar: Boolean = false,
-    val floatingBottomBarBlur: Boolean = false,
     val navigationBadge: Boolean = true,
     val pageScale: Float = 1f,
     val customHomeTitle: String = "",
@@ -1048,7 +1048,7 @@ private fun MiuixPreviewBottomBar(spec: ThemePreviewSpec) {
             MiuixSurface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = CircleShape,
-                color = if (spec.floatingBottomBarBlur) {
+                color = if (isRuntimeShaderSupported()) {
                     colors.surfaceContainer.copy(alpha = 0.45f)
                 } else {
                     colors.surfaceContainer

@@ -27,7 +27,6 @@ import com.sukisu.nova.ui.LocalMainPagerState
 import com.sukisu.nova.ui.component.FloatingBottomBar
 import com.sukisu.nova.ui.component.FloatingBottomBarItem
 import com.sukisu.nova.ui.theme.LocalEnableFloatingBottomBar
-import com.sukisu.nova.ui.theme.LocalEnableFloatingBottomBarBlur
 import com.sukisu.nova.ui.util.CustomTextKey
 import com.sukisu.nova.ui.util.customText
 import com.sukisu.nova.ui.util.rememberBackdropWithAppBackground
@@ -52,7 +51,6 @@ fun BottomBarMiuix(
 
     val mainState = LocalMainPagerState.current
     val enableFloatingBottomBar = LocalEnableFloatingBottomBar.current
-    val enableFloatingBottomBarBlur = LocalEnableFloatingBottomBarBlur.current
 
     val bottomBarIcons = rememberBottomBarIconPaths()
     val items = BottomBarDestination.entries.map { destination ->
@@ -100,7 +98,7 @@ fun BottomBarMiuix(
             onSelected = { mainState.animateToPage(it) },
             backdrop = glassBackdrop ?: backdrop,
             tabsCount = items.size,
-            isBlurEnabled = enableFloatingBottomBarBlur && isRuntimeShaderSupported(),
+            isBlurEnabled = isRuntimeShaderSupported(),
         ) { activateTab ->
             items.forEachIndexed { index, (destination, label, iconPath) ->
                 FloatingBottomBarItem(

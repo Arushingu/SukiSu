@@ -78,7 +78,6 @@ import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.Swipe
 import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.runtime.Composable
@@ -250,7 +249,6 @@ fun ColorPaletteScreenMiuix(
         blurDraft.roundToInt(),
         scrimDraft.roundToInt(),
         state.enableFloatingBottomBar,
-        state.enableFloatingBottomBarBlur,
         state.enableNavigationBadge,
         state.pageScale,
         state.customHomeTitle,
@@ -279,7 +277,6 @@ fun ColorPaletteScreenMiuix(
             backgroundBlurPercent = blurDraft.roundToInt(),
             backgroundScrimPercent = scrimDraft.roundToInt(),
             floatingBottomBar = state.enableFloatingBottomBar,
-            floatingBottomBarBlur = state.enableFloatingBottomBarBlur,
             navigationBadge = state.enableNavigationBadge,
             pageScale = state.pageScale,
             customHomeTitle = state.customHomeTitle,
@@ -1716,24 +1713,6 @@ fun ColorPaletteScreenMiuix(
                                 actions.onSetEnableFloatingBottomBar(it)
                             }
                         )
-                        AnimatedVisibility(visible = state.enableFloatingBottomBar && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            SwitchPreference(
-                                title = stringResource(id = R.string.settings_enable_glass),
-                                summary = stringResource(id = R.string.settings_enable_glass_summary),
-                                startAction = {
-                                    Icon(
-                                        Icons.Rounded.WaterDrop,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        contentDescription = stringResource(id = R.string.settings_enable_glass),
-                                        tint = colorScheme.onBackground
-                                    )
-                                },
-                                checked = state.enableFloatingBottomBarBlur,
-                                onCheckedChange = {
-                                    actions.onSetEnableFloatingBottomBarBlur(it)
-                                }
-                            )
-                        }
                         SwitchPreference(
                             title = stringResource(id = R.string.settings_navigation_badge),
                             summary = stringResource(id = R.string.settings_navigation_badge_summary),

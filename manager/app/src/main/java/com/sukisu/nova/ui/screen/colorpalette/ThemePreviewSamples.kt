@@ -57,7 +57,6 @@ private fun ThemePreviewMiuixDark() {
                 paletteStyle = PaletteStyle.Expressive,
                 colorSpec = ColorSpec.SpecVersion.SPEC_2025,
                 floatingBottomBar = true,
-                floatingBottomBarBlur = true,
                 navigationBadge = true,
             ),
             modifier = Modifier.padding(horizontal = 12.dp),

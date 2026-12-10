@@ -86,7 +86,6 @@ import androidx.compose.material.icons.rounded.Pin
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.Fingerprint
@@ -376,7 +375,6 @@ fun ColorPaletteScreenMaterial(
             alphaSliderState.value.roundToInt(),
             blurSliderState.value.roundToInt(),
             scrimSliderState.value.roundToInt(),
-            state.enableFloatingBottomBarBlur,
             state.enableNavigationBadge,
             state.pageScale,
             state.customHomeTitle,
@@ -405,7 +403,6 @@ fun ColorPaletteScreenMaterial(
                 backgroundBlurPercent = blurSliderState.value.roundToInt(),
                 backgroundScrimPercent = scrimSliderState.value.roundToInt(),
                 floatingBottomBar = true,
-                floatingBottomBarBlur = state.enableFloatingBottomBarBlur,
                 navigationBadge = state.enableNavigationBadge,
                 pageScale = state.pageScale,
                 customHomeTitle = state.customHomeTitle,
@@ -1709,18 +1706,6 @@ fun ColorPaletteScreenMaterial(
                                 } else {
                                     null
                                 },
-                            )
-                        }
-                    }
-                    // The liquid glass bar relies on RenderEffect blur, same gate as the Miuix toggle.
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        item(visible = true) {
-                            SegmentedSwitchItem(
-                                icon = Icons.Rounded.WaterDrop,
-                                title = stringResource(id = R.string.settings_enable_glass),
-                                summary = stringResource(id = R.string.settings_enable_glass_summary),
-                                checked = state.enableFloatingBottomBarBlur,
-                                onCheckedChange = actions.onSetEnableFloatingBottomBarBlur
                             )
                         }
                     }

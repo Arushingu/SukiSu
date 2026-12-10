@@ -130,7 +130,6 @@ interface SettingsRepository {
     /** Progressive (edge gradient) blur behind the top and bottom bars. */
     var enableProgressiveBlur: Boolean
     var enableFloatingBottomBar: Boolean
-    var enableFloatingBottomBarBlur: Boolean
     var enableNavigationBadge: Boolean
     var navigationRailExpanded: Boolean
     var pageScale: Float

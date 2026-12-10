@@ -249,8 +249,6 @@
     <string name="settings_enable_blur_summary">Bật hiệu ứng làm mờ cho các thanh trên cùng và dưới cùng.</string>
     <string name="settings_floating_bottom_bar">Thanh dưới cùng nổi</string>
     <string name="settings_floating_bottom_bar_summary">Sử dụng thanh dưới cùng nổi kiểu Apple.</string>
-    <string name="settings_enable_glass">Liquid Glass</string>
-    <string name="settings_enable_glass_summary">Bật hiệu ứng Liquid Glass cho thanh dưới cùng nổi.</string>
     <string name="show_only_primary_user_apps">Chỉ hiện các ứng dụng của người dùng chính</string>
     <string name="settings_auto_jailbreak">Tự động Jailbreak</string>
     <string name="settings_auto_jailbreak_summary">Tự động sử dụng Magica để leo thang đặc quyền khi SELinux Cho phép được phát hiện lúc khởi động. Yêu cầu cấp quyền tự động khởi động cho ứng dụng này.</string>
