@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
@@ -214,12 +213,9 @@ fun SearchAppBar(
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                     .padding(horizontal = 16.dp)
-                    .padding(bottom = 13.dp)
-                    // The MD3E field defaults to 56dp, which reads noticeably taller than the
-                    // Miuix search pill and the floating bars' own controls. Pin the collapsed
-                    // bar to 48dp; the input field's internal min height is coerced, so the
-                    // icons and query text stay vertically centred.
-                    .height(48.dp),
+                    // MD3E's InputField enforces InputFieldHeight (56dp) internally. A shorter
+                    // fixed height clips the query text vertically, so keep the default here.
+                    .padding(bottom = 13.dp),
 
                 state = searchBarState,
                 inputField = inputField,
