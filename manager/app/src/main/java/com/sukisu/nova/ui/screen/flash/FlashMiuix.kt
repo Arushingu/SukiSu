@@ -31,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -46,24 +47,23 @@ import com.sukisu.nova.R
 import com.sukisu.nova.ui.component.KeyEventBlocker
 import com.sukisu.nova.ui.component.dialog.ModalGlassDialog
 import com.sukisu.nova.ui.component.dialog.dialogActionFocus
+import com.sukisu.nova.ui.component.miuix.AppScaffold
+import com.sukisu.nova.ui.component.miuix.SmallTopAppBar
+import com.sukisu.nova.ui.theme.LocalBackgroundImagePath
 import com.sukisu.nova.ui.theme.LocalEnableBlur
-import com.sukisu.nova.ui.util.overScrollTopAppBar
+import com.sukisu.nova.ui.util.BlurredBar
 import com.sukisu.nova.ui.util.rememberBlurBackdrop
+import top.yukonga.miuix.kmp.basic.FloatingActionButton
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
-import top.yukonga.miuix.kmp.glass.GlassFloatingActionButton
-import top.yukonga.miuix.kmp.glass.GlassIconButton
-import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
+import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.Share
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -92,8 +92,10 @@ fun FlashScreenMiuix(
             }
         }
     }
-    val scrollBehavior = MiuixScrollBehavior()
     val backdrop = rememberBlurBackdrop(enableBlur)
+    val blurActive = backdrop != null
+    val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
+    val barColor = if (blurActive || hasCustomBackground) Color.Transparent else colorScheme.surface
     val blockVolumeKeys: (KeyEvent) -> Boolean = { it.key == Key.VolumeDown || it.key == Key.VolumeUp }
 
     val countdown = rememberJailbreakWarningCountdown(state.showJailbreakWarning)
@@ -133,22 +135,20 @@ fun FlashScreenMiuix(
         }
     }
 
-    Scaffold(
+    AppScaffold(
         topBar = {
             TopBar(
-                state.flashingStatus,
+                status = state.flashingStatus,
                 onBack = actions.onBack,
                 onSave = actions.onSaveLog,
                 backdrop = backdrop,
-                scrollBehavior = scrollBehavior,
-                isContentScrolled = scrollState.canScrollBackward,
+                barColor = barColor,
             )
         },
         floatingActionButton = {
             if (state.flashingStatus == FlashingStatus.SUCCESS) {
                 val isRebootAction = state.showRebootAction
-                GlassFloatingActionButton(
-                    backdrop = backdrop,
+                FloatingActionButton(
                     modifier = Modifier
                         .padding(
                             bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
@@ -190,7 +190,6 @@ fun FlashScreenMiuix(
                         start = innerPadding.calculateStartPadding(layoutDirection),
                         end = innerPadding.calculateEndPadding(layoutDirection),
                     )
-                    .overScrollTopAppBar(scrollBehavior)
                     .verticalScroll(state = scrollState, overscrollEffect = null),
             ) {
                 LaunchedEffect(state.text) {
@@ -221,48 +220,45 @@ private fun TopBar(
     onBack: () -> Unit = {},
     onSave: () -> Unit = {},
     backdrop: LayerBackdrop?,
-    scrollBehavior: ScrollBehavior,
-    isContentScrolled: Boolean,
+    barColor: Color,
 ) {
-    GlassTopAppBar(
-        backdrop = backdrop,
-        progressiveBlur = true,
-        expandable = false,
-        scrollBehavior = scrollBehavior,
-        isContentScrolled = isContentScrolled,
-        title = stringResource(
-            when (status) {
-                FlashingStatus.FLASHING -> R.string.flashing
-                FlashingStatus.SUCCESS -> R.string.flash_success
-                FlashingStatus.FAILED -> R.string.flash_failed
-            }
-        ),
-        navigationIcon = {
-            GlassIconButton(
-                onClick = onBack
-            ) {
-                val layoutDirection = LocalLayoutDirection.current
-                Icon(
-                    modifier = Modifier.size(28.dp).graphicsLayer {
-                        if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                    },
-                    imageVector = MiuixIcons.Symbol.ChevronBackward.toImageVector(),
-                    contentDescription = null,
-                    tint = colorScheme.onBackground
-                )
-            }
-        },
-        actions = {
-            GlassIconButton(
-                onClick = onSave
-            ) {
-                Icon(
-                    modifier = Modifier.size(28.dp),
-                    imageVector = MiuixIcons.Symbol.Share.toImageVector(),
-                    contentDescription = stringResource(id = R.string.save_log),
-                    tint = colorScheme.onBackground
-                )
-            }
-        },
-    )
+    BlurredBar(backdrop) {
+        SmallTopAppBar(
+            color = barColor,
+            title = stringResource(
+                when (status) {
+                    FlashingStatus.FLASHING -> R.string.flashing
+                    FlashingStatus.SUCCESS -> R.string.flash_success
+                    FlashingStatus.FAILED -> R.string.flash_failed
+                }
+            ),
+            navigationIcon = {
+                IconButton(
+                    onClick = onBack
+                ) {
+                    val layoutDirection = LocalLayoutDirection.current
+                    Icon(
+                        modifier = Modifier.size(28.dp).graphicsLayer {
+                            if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
+                        },
+                        imageVector = MiuixIcons.Symbol.Back.toImageVector(),
+                        contentDescription = null,
+                        tint = colorScheme.onBackground
+                    )
+                }
+            },
+            actions = {
+                IconButton(
+                    onClick = onSave
+                ) {
+                    Icon(
+                        modifier = Modifier.size(28.dp),
+                        imageVector = MiuixIcons.Symbol.Share.toImageVector(),
+                        contentDescription = stringResource(id = R.string.save_log),
+                        tint = colorScheme.onBackground
+                    )
+                }
+            },
+        )
+    }
 }
