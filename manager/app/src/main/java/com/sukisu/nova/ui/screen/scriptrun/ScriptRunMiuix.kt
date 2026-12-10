@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -57,12 +58,17 @@ import androidx.compose.ui.unit.sp
 import com.sukisu.nova.R
 import com.sukisu.nova.data.script.PreparedScript
 import com.sukisu.nova.data.script.ScriptParam
+import com.sukisu.nova.ui.component.miuix.AppScaffold
 import com.sukisu.nova.ui.component.miuix.EditText
 import com.sukisu.nova.ui.component.miuix.GlassMenuItem
 import com.sukisu.nova.ui.component.miuix.GlassMenuLayer
 import com.sukisu.nova.ui.component.miuix.GlassMenuState
+import com.sukisu.nova.ui.component.miuix.SmallTopAppBar
+import com.sukisu.nova.ui.component.miuix.TopAppBar
 import com.sukisu.nova.ui.component.miuix.rememberGlassMenuState
+import com.sukisu.nova.ui.theme.LocalBackgroundImagePath
 import com.sukisu.nova.ui.theme.LocalEnableBlur
+import com.sukisu.nova.ui.util.BlurredBar
 import com.sukisu.nova.ui.util.LocalPageBackdrop
 import com.sukisu.nova.ui.util.ShellHighlightColors
 import com.sukisu.nova.ui.util.overScrollTopAppBar
@@ -74,9 +80,9 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.DropdownArrowEndAction
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
@@ -85,10 +91,8 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassDropdownPopup
-import top.yukonga.miuix.kmp.glass.GlassIconButton
-import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
+import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.ExpandLess
 import top.yukonga.miuix.kmp.icon.symbol.ExpandMore1
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -105,16 +109,20 @@ internal fun ScriptRunScreenMiuix(
     val enableBlur = LocalEnableBlur.current
     val scrollBehavior = MiuixScrollBehavior()
     val backdrop = rememberBlurBackdrop(enableBlur)
+    val blurActive = backdrop != null
+    val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
+    val barColor = if (blurActive || hasCustomBackground) Color.Transparent else colorScheme.surface
     val pageBackdrop = LocalPageBackdrop.current
     val menu = rememberGlassMenuState()
     val choiceMenu = remember(menu) { ScriptChoiceMenu(menu) }
 
-    Scaffold(
+    AppScaffold(
         topBar = {
             TopBar(
                 onBack = actions.onBack,
                 scrollBehavior = scrollBehavior,
                 backdrop = backdrop,
+                barColor = barColor,
             )
         },
         contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
@@ -433,25 +441,38 @@ private fun TopBar(
     onBack: () -> Unit,
     scrollBehavior: ScrollBehavior,
     backdrop: LayerBackdrop?,
+    barColor: Color,
 ) {
-    GlassTopAppBar(
-        backdrop = backdrop,
-        progressiveBlur = true,
-        expandable = !shouldShowSplitPane(),
-        title = stringResource(R.string.script_run_title),
-        navigationIcon = {
-            GlassIconButton(onClick = onBack) {
-                val layoutDirection = LocalLayoutDirection.current
-                Icon(
-                    modifier = Modifier.size(28.dp).graphicsLayer {
-                        if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                    },
-                    imageVector = MiuixIcons.Symbol.ChevronBackward.toImageVector(),
-                    tint = colorScheme.onSurface,
-                    contentDescription = null,
-                )
-            }
-        },
-        scrollBehavior = scrollBehavior
-    )
+    val title = stringResource(R.string.script_run_title)
+    val navigationIcon = @Composable {
+        IconButton(onClick = onBack) {
+            val layoutDirection = LocalLayoutDirection.current
+            Icon(
+                modifier = Modifier.size(28.dp).graphicsLayer {
+                    if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
+                },
+                imageVector = MiuixIcons.Symbol.Back.toImageVector(),
+                tint = colorScheme.onSurface,
+                contentDescription = null,
+            )
+        }
+    }
+    BlurredBar(backdrop, scrollBehavior = scrollBehavior) {
+        // A split pane keeps the page's own pane title; there is no room for the collapsing
+        // large title, so it uses the pinned small bar instead.
+        if (shouldShowSplitPane()) {
+            SmallTopAppBar(
+                title = title,
+                color = barColor,
+                navigationIcon = navigationIcon,
+            )
+        } else {
+            TopAppBar(
+                title = title,
+                color = barColor,
+                navigationIcon = navigationIcon,
+                scrollBehavior = scrollBehavior,
+            )
+        }
+    }
 }
