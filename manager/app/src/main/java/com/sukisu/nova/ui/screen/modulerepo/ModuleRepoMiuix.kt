@@ -47,6 +47,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -75,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import com.sukisu.nova.ui.component.markdown.LazyDocumentColumn
 import com.sukisu.nova.ui.component.markdown.NativeDocumentContent
 import com.sukisu.nova.ui.component.markdown.rememberNativeDocument
@@ -736,6 +738,7 @@ private fun ReadmePage(
             }
         }
     }
+}
 
 @Composable
 fun ReleasesPage(
@@ -743,6 +746,7 @@ fun ReleasesPage(
     onRetry: () -> Unit,
     innerPadding: PaddingValues,
     scrollBehavior: ScrollBehavior,
+    loadChangelogs: Boolean,
     backdrop: LayerBackdrop?,
     actionIconTint: Color,
     secondaryContainer: Color,
@@ -1222,7 +1226,6 @@ fun InfoPage(
 }
 
 @SuppressLint("StringFormatInvalid", "DefaultLocale")
-@SuppressLint("StringFormatInvalid", "DefaultLocale")
 @Composable
 fun ModuleRepoDetailScreenMiuix(
     state: ModuleRepoDetailUiState,
@@ -1345,6 +1348,7 @@ fun ModuleRepoDetailScreenMiuix(
                     onRetry = actions.onRetry,
                     innerPadding = innerPadding,
                     scrollBehavior = scrollBehavior,
+                    loadChangelogs = loadChangelogs,
                     backdrop = backdrop,
                     actionIconTint = actionIconTint,
                     secondaryContainer = secondaryContainer,

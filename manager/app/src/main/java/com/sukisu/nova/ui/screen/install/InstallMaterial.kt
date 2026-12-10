@@ -1,6 +1,7 @@
 package com.sukisu.nova.ui.screen.install
 
 import  androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -50,6 +51,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.sukisu.nova.R
+import com.sukisu.nova.ui.component.rememberControlledTextFieldState
 import com.sukisu.nova.getKernelVersion
 import com.sukisu.nova.ui.kernelFlash.KpmPatchOption
 import com.sukisu.nova.ui.component.dialog.rememberConfirmDialog
@@ -365,12 +367,15 @@ internal fun InstallScreenMaterial(
                     )
                 }
                 item(visible = uiState.advancedOptionsShown && uiState.blockModulesEnabled) {
+                    val blockModulesField = rememberControlledTextFieldState(
+                        value = uiState.blockModules,
+                        onValueChange = actions.onBlockModulesChange,
+                    )
                     OutlinedTextField(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 8.dp),
-                        value = uiState.blockModules,
-                        onValueChange = actions.onBlockModulesChange,
+                        state = blockModulesField,
                         label = { Text(stringResource(id = R.string.install_block_modules_list)) },
                         supportingText = {
                             Text(
@@ -384,7 +389,7 @@ internal fun InstallScreenMaterial(
                             )
                         },
                         isError = !uiState.blockModulesValid,
-                        singleLine = true,
+                        lineLimits = TextFieldLineLimits.SingleLine,
                     )
                 }
                 item(visible = uiState.advancedOptionsShown) {
@@ -400,7 +405,7 @@ internal fun InstallScreenMaterial(
                         value = uiState.spoofRelease,
                         onValueChange = actions.onSpoofReleaseChange,
                         label = stringResource(R.string.kernel_spoof_release),
-                        singleLine = true
+                        lineLimits = TextFieldLineLimits.SingleLine
                     )
                 }
                 item(visible = uiState.advancedOptionsShown && uiState.spoofEnabled) {
@@ -408,7 +413,7 @@ internal fun InstallScreenMaterial(
                         value = uiState.spoofVersion,
                         onValueChange = actions.onSpoofVersionChange,
                         label = stringResource(R.string.kernel_spoof_version),
-                        singleLine = true
+                        lineLimits = TextFieldLineLimits.SingleLine
                     )
                 }
             }

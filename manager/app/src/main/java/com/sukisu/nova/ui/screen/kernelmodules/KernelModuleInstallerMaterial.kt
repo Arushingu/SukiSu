@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -1358,7 +1359,7 @@ private fun MaterialEditorDialog(
                                 },
                                 enabled = !installing,
                                 placeholder = null,
-                                maxLines = 3,
+                                lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 3),
                                 supportingContent = {
                                     Text(
                                         text = stringResource(R.string.kmod_editor_command_hint),
@@ -1380,7 +1381,7 @@ private fun MaterialEditorDialog(
                             },
                             enabled = !installing,
                             placeholder = null,
-                            maxLines = 2,
+                            lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 2),
                             supportingContent = {
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(

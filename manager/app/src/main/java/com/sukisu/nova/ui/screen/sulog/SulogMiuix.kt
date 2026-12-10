@@ -61,6 +61,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
 import com.sukisu.nova.R
@@ -68,10 +69,8 @@ import com.sukisu.nova.ui.component.ListPopupDefaults
 import com.sukisu.nova.ui.component.miuix.AppCard
 import com.sukisu.nova.ui.component.miuix.AppScaffold
 import com.sukisu.nova.ui.component.miuix.GlassMenuButton
-import com.sukisu.nova.ui.component.miuix.GlassSearchButton
 import com.sukisu.nova.ui.component.miuix.SearchBarFake
 import com.sukisu.nova.ui.component.miuix.SearchBox
-import com.sukisu.nova.ui.component.miuix.searchPageModifier
 import com.sukisu.nova.ui.component.miuix.SearchPager
 import com.sukisu.nova.ui.component.miuix.TopAppBar
 import com.sukisu.nova.ui.component.miuix.WarningCard

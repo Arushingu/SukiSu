@@ -1,5 +1,6 @@
 package com.sukisu.nova.ui.screen.kpm
 
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -141,7 +142,7 @@ fun KpmDetailMaterial(navigator: Navigator, viewModel: KpmDetailViewModel, state
                             value = argsDraft,
                             onValueChange = { argsDraft = it },
                             enabled = module != null && !state.isBusy,
-                            singleLine = true,
+                            lineLimits = TextFieldLineLimits.SingleLine,
                         )
                         OutlinedButton(
                             onClick = { viewModel.setArgs(argsDraft) },
@@ -172,8 +173,7 @@ fun KpmDetailMaterial(navigator: Navigator, viewModel: KpmDetailViewModel, state
                             value = state.configText,
                             onValueChange = viewModel::updateConfig,
                             enabled = module != null && !state.isBusy,
-                            minLines = 10,
-                            maxLines = 18,
+                            lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 10, maxHeightInLines = 18),
                             textStyle = MaterialTheme.typography.bodySmall.copy(
                                 fontFamily = FontFamily.Monospace,
                             ),

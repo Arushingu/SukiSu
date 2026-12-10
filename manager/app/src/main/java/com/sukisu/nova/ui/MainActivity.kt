@@ -805,11 +805,9 @@ fun MainScreen(
     val enableFloatingBottomBar = LocalEnableFloatingBottomBar.current
     val enableFloatingBottomBarBlur = LocalEnableFloatingBottomBarBlur.current
     val useNavigationRail = useNavigationRail(enableFloatingBottomBar)
-    val uiMode = LocalUiMode.current
-    val isFullFeatured = Natives.isFullFeatured()
-    val railMode = uiMode == UiMode.Miuix && isFullFeatured
+    val railMode = LocalUiMode.current == UiMode.Miuix && Natives.isFullFeatured()
     val glassRailState = if (useNavigationRail && railMode) rememberMiuixNavigationRailState() else null
-    val materialRailState = if (useNavigationRail && uiMode == UiMode.Material && isFullFeatured) {
+    val materialRailState = if (useNavigationRail && LocalUiMode.current == UiMode.Material && Natives.isFullFeatured()) {
         rememberMaterialNavigationRailState()
     } else {
         null

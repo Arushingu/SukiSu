@@ -683,6 +683,7 @@ private fun ModuleList(
                         } else {
                             actions.onRequestUninstallConfirmation(module)
                         }
+                    },
                     onCheckChanged = {
                         actions.onToggleModule(module)
                     },

@@ -77,7 +77,7 @@ import androidx.compose.ui.zIndex
 import com.sukisu.nova.ui.theme.LocalBackgroundImagePath
 import com.sukisu.nova.ui.theme.backgroundAwareColor
 import kotlinx.coroutines.launch
-import me.weishu.kernelsu.ui.component.rememberControlledTextFieldState
+import com.sukisu.nova.ui.component.rememberControlledTextFieldState
 import kotlin.math.roundToInt
 
 val LocalListItemShapes = compositionLocalOf<ListItemShapes?> { null }
