@@ -83,6 +83,9 @@ data class GlassDockItem(
  * keeps the glass correct over a custom background and over a dynamic wallpaper. Passing `null`
  * drops the sampling and fills the capsule with the surface container colour, exactly like the
  * library bar does.
+ *
+ * The bar fills the width it is given and only owns the bottom inset; the caller keeps the
+ * horizontal margin and the maximum width, so the dock and the page share one geometry.
  */
 @Composable
 fun GlassDockMiuix(
@@ -148,7 +151,7 @@ fun GlassDockMiuix(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = bottomPadding)
+            .padding(bottom = bottomPadding)
             .heightIn(min = height)
             .glassPanel(
                 backdrop = backdrop,
