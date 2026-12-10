@@ -1,3 +1,5 @@
+@file:Suppress("RETURN_VALUE_NOT_USED", "RETURN_VALUE_NOT_USED_COERCION")
+
 package com.sukisu.nova.data.repository
 
 import android.content.Context
@@ -7,7 +9,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
 
@@ -63,7 +64,55 @@ data class ThemeDownloadInput(
     val previewPath: String = "",
     /** Cover image bytes fetched during the download; ignored when null. */
     val previewBytes: ByteArray? = null,
-)
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (javaClass != other?.javaClass) return false
+
+        other as ThemeDownloadInput
+
+        if (version != other.version) return false
+        if (formatVersion != other.formatVersion) return false
+        if (size != other.size) return false
+        if (adaptive != other.adaptive) return false
+        if (dynamic != other.dynamic) return false
+        if (r18 != other.r18) return false
+        if (key != other.key) return false
+        if (themeId != other.themeId) return false
+        if (sourceId != other.sourceId) return false
+        if (baseUrl != other.baseUrl) return false
+        if (name != other.name) return false
+        if (author != other.author) return false
+        if (sha256 != other.sha256) return false
+        if (updatedAt != other.updatedAt) return false
+        if (tags != other.tags) return false
+        if (previewPath != other.previewPath) return false
+        if (!previewBytes.contentEquals(other.previewBytes)) return false
+
+        return true
+    }
+
+    override fun hashCode(): Int {
+        var result = version
+        result = 31 * result + formatVersion
+        result = 31 * result + size.hashCode()
+        result = 31 * result + adaptive.hashCode()
+        result = 31 * result + dynamic.hashCode()
+        result = 31 * result + r18.hashCode()
+        result = 31 * result + key.hashCode()
+        result = 31 * result + themeId.hashCode()
+        result = 31 * result + sourceId.hashCode()
+        result = 31 * result + baseUrl.hashCode()
+        result = 31 * result + name.hashCode()
+        result = 31 * result + author.hashCode()
+        result = 31 * result + sha256.hashCode()
+        result = 31 * result + updatedAt.hashCode()
+        result = 31 * result + tags.hashCode()
+        result = 31 * result + previewPath.hashCode()
+        result = 31 * result + (previewBytes?.contentHashCode() ?: 0)
+        return result
+    }
+}
 
 /**
  * Persistent store for downloaded theme packages.

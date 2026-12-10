@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sukisu.nova.R
 import com.sukisu.nova.ui.component.miuix.AppCard
+import com.sukisu.nova.ui.component.rememberControlledTextFieldState
 import com.sukisu.nova.ui.component.miuix.AppScaffold
 import com.sukisu.nova.ui.component.statustag.StatusTag
 import com.sukisu.nova.ui.theme.LocalBackgroundImagePath
@@ -267,9 +268,10 @@ private fun AddUmountPathDialogMiuix(
         },
         content = {
             Column {
+                val pathFieldState = rememberControlledTextFieldState(path) { path = it }
+                val flagsFieldState = rememberControlledTextFieldState(flags) { flags = it }
                 TextField(
-                    value = path,
-                    onValueChange = { path = it },
+                    state = pathFieldState,
                     label = stringResource(R.string.mount_path),
                     modifier = Modifier.fillMaxWidth(),
                     useLabelAsPlaceholder = true
@@ -278,8 +280,7 @@ private fun AddUmountPathDialogMiuix(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 TextField(
-                    value = flags,
-                    onValueChange = { flags = it },
+                    state = flagsFieldState,
                     label = stringResource(R.string.umount_flags),
                     modifier = Modifier.fillMaxWidth(),
                     useLabelAsPlaceholder = true

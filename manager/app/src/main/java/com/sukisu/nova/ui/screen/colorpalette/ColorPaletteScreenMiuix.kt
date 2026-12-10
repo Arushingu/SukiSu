@@ -48,6 +48,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ChromeReaderMode
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -114,6 +115,7 @@ import com.sukisu.nova.ui.theme.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
 import com.sukisu.nova.R
 import com.sukisu.nova.ui.component.miuix.AppCard
+import com.sukisu.nova.ui.component.rememberControlledTextFieldState
 import com.sukisu.nova.ui.component.miuix.AppScaffold
 import com.sukisu.nova.ui.component.miuix.ScaleDialog
 import com.sukisu.nova.ui.component.bottombar.BottomBarDestination
@@ -2151,12 +2153,14 @@ fun ColorPaletteScreenMiuix(
                 onDismissRequest = { showHomeTitleDialog = false },
                 content = {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        val homeTitleFieldState = rememberControlledTextFieldState(homeTitleDraft) {
+                            homeTitleDraft = it
+                        }
                         TextField(
-                            value = homeTitleDraft,
-                            onValueChange = { homeTitleDraft = it },
+                            state = homeTitleFieldState,
                             label = stringResource(R.string.settings_home_title),
                             modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
+                            lineLimits = TextFieldLineLimits.SingleLine,
                             useLabelAsPlaceholder = homeTitleDraft.isEmpty(),
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

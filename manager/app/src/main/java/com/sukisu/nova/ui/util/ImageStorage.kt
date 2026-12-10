@@ -1,4 +1,4 @@
-@file:Suppress("UNEXHAUSTIVE_WHEN_BASED_ON_JAVA_ANNOTATIONS")
+@file:Suppress("RETURN_VALUE_NOT_USED", "UNEXHAUSTIVE_WHEN_BASED_ON_JAVA_ANNOTATIONS")
 
 package com.sukisu.nova.ui.util
 

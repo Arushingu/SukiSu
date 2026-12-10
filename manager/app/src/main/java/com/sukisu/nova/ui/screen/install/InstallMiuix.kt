@@ -1,6 +1,7 @@
 package com.sukisu.nova.ui.screen.install
 
 import com.sukisu.nova.ui.component.miuix.AppCard
+import com.sukisu.nova.ui.component.rememberControlledTextFieldState
 import com.sukisu.nova.ui.component.miuix.AppScaffold
 import com.sukisu.nova.ui.kernelFlash.KpmPatchOption
 import com.sukisu.nova.ui.util.customText
@@ -35,6 +36,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.border
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.filled.SdStorage
@@ -440,15 +442,18 @@ internal fun InstallScreenMiuix(
                                     onCheckedChange = actions.onSelectBlockModules
                                 )
                                 if (uiState.blockModulesEnabled) {
+                                    val blockModulesFieldState = rememberControlledTextFieldState(
+                                        uiState.blockModules,
+                                        actions.onBlockModulesChange,
+                                    )
                                     TextField(
-                                        value = uiState.blockModules,
-                                        onValueChange = actions.onBlockModulesChange,
+                                        state = blockModulesFieldState,
                                         label = stringResource(id = R.string.install_block_modules_list),
                                         useLabelAsPlaceholder = true,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(horizontal = 16.dp, vertical = 8.dp),
-                                        singleLine = true
+                                        lineLimits = TextFieldLineLimits.SingleLine
                                     )
                                     Text(
                                         text = stringResource(
@@ -479,25 +484,31 @@ internal fun InstallScreenMiuix(
                                     exit = shrinkVertically() + fadeOut()
                                 ) {
                                     Column {
+                                        val spoofReleaseFieldState = rememberControlledTextFieldState(
+                                            uiState.spoofRelease,
+                                            actions.onSpoofReleaseChange,
+                                        )
                                         TextField(
-                                            value = uiState.spoofRelease,
-                                            onValueChange = actions.onSpoofReleaseChange,
+                                            state = spoofReleaseFieldState,
                                             label = stringResource(R.string.kernel_spoof_release),
                                             useLabelAsPlaceholder = true,
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(horizontal = 16.dp, vertical = 8.dp),
-                                            singleLine = true
+                                            lineLimits = TextFieldLineLimits.SingleLine
+                                        )
+                                        val spoofVersionFieldState = rememberControlledTextFieldState(
+                                            uiState.spoofVersion,
+                                            actions.onSpoofVersionChange,
                                         )
                                         TextField(
-                                            value = uiState.spoofVersion,
-                                            onValueChange = actions.onSpoofVersionChange,
+                                            state = spoofVersionFieldState,
                                             label = stringResource(R.string.kernel_spoof_version),
                                             useLabelAsPlaceholder = true,
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(horizontal = 16.dp, vertical = 8.dp),
-                                            singleLine = true
+                                            lineLimits = TextFieldLineLimits.SingleLine
                                         )
                                     }
                                 }

@@ -1,3 +1,5 @@
+@file:Suppress("RETURN_VALUE_NOT_USED")
+
 package com.sukisu.nova.ai.host
 
 import com.sukisu.nova.ai.api.*

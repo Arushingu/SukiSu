@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -23,6 +24,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sukisu.nova.R
+import com.sukisu.nova.ui.component.rememberControlledTextFieldState
 import com.sukisu.nova.ui.component.miuix.AppCard
 import com.sukisu.nova.ui.component.miuix.AppScaffold
 import com.sukisu.nova.ui.component.miuix.TopAppBar
@@ -149,11 +151,11 @@ fun KpmDetailMiuix(navigator: Navigator, viewModel: KpmDetailViewModel, state: K
             if (installed) item(key = "args") {
                 AppCard(Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val argsFieldState = rememberControlledTextFieldState(argsDraft) { argsDraft = it }
                         TextField(
-                            value = argsDraft,
-                            onValueChange = { argsDraft = it },
+                            state = argsFieldState,
                             label = stringResource(R.string.kpm_detail_args),
-                            singleLine = true,
+                            lineLimits = TextFieldLineLimits.SingleLine,
                             enabled = module != null && !state.isBusy,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -178,11 +180,14 @@ fun KpmDetailMiuix(navigator: Navigator, viewModel: KpmDetailViewModel, state: K
                                 color = colorScheme.error,
                             )
                         }
+                        val configFieldState = rememberControlledTextFieldState(
+                            state.configText,
+                            viewModel::updateConfig,
+                        )
                         TextField(
-                            value = state.configText,
-                            onValueChange = viewModel::updateConfig,
+                            state = configFieldState,
                             label = stringResource(R.string.kpm_detail_config_hint),
-                            singleLine = false,
+                            lineLimits = TextFieldLineLimits.MultiLine(),
                             enabled = module != null && !state.isBusy,
                             modifier = Modifier.fillMaxWidth().height(240.dp),
                         )

@@ -65,6 +65,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.sukisu.nova.R
 import com.sukisu.nova.ui.component.AppIconImage
+import com.sukisu.nova.ui.component.rememberControlledTextFieldState
 import com.sukisu.nova.ui.component.miuix.AppCard
 import com.sukisu.nova.ui.component.miuix.AppScaffold
 import com.sukisu.nova.ui.theme.LocalBackgroundImagePath
@@ -290,9 +291,9 @@ internal fun DynamicManagersMiuix(
                                 contentDescription = null,
                             )
                         }
+                        val searchFieldState = rememberControlledTextFieldState(searchQuery) { searchQuery = it }
                         TextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
+                            state = searchFieldState,
                             label = stringResource(R.string.search_apps),
                             useLabelAsPlaceholder = true,
                             modifier = Modifier

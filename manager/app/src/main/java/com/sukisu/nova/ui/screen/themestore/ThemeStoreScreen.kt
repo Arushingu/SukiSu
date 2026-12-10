@@ -1,3 +1,5 @@
+@file:Suppress("RETURN_VALUE_NOT_USED", "RETURN_VALUE_NOT_USED_COERCION")
+
 package com.sukisu.nova.ui.screen.themestore
 
 import android.annotation.SuppressLint

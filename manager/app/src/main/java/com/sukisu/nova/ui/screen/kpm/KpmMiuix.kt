@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -58,6 +59,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sukisu.nova.R
 import com.sukisu.nova.data.model.KpmModule
 import com.sukisu.nova.ui.component.ConfigResults
+import com.sukisu.nova.ui.component.rememberControlledTextFieldState
 import com.sukisu.nova.ui.component.miuix.AppCard
 import com.sukisu.nova.ui.component.miuix.AppScaffold
 import com.sukisu.nova.ui.component.miuix.TopAppBar
@@ -169,9 +171,13 @@ fun KpmMiuix(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding: D
                     }
                     item(key = "search") {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextField(value = state.searchQuery, onValueChange = actions.onSearchTextChange,
+                            val searchFieldState = rememberControlledTextFieldState(
+                                state.searchQuery,
+                                actions.onSearchTextChange,
+                            )
+                            TextField(state = searchFieldState,
                                 label = stringResource(R.string.kpm_search), modifier = Modifier.weight(1f),
-                                singleLine = true, useLabelAsPlaceholder = state.searchQuery.isEmpty())
+                                lineLimits = TextFieldLineLimits.SingleLine, useLabelAsPlaceholder = state.searchQuery.isEmpty())
                             if (state.searchQuery.isNotEmpty()) IconButton(onClick = { actions.onSearchTextChange("") }) {
                                 Icon(Icons.Rounded.Close, stringResource(R.string.kpm_clear_search), tint = colorScheme.onSurface)
                             }

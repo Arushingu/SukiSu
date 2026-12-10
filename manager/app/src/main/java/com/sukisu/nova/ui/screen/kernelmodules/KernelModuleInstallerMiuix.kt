@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -58,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import com.sukisu.nova.R
 import com.sukisu.nova.ui.component.WarningLevel
 import com.sukisu.nova.ui.component.miuix.AppCard
+import com.sukisu.nova.ui.component.rememberControlledTextFieldState
 import com.sukisu.nova.ui.component.miuix.AppScaffold
 import com.sukisu.nova.ui.component.miuix.TopAppBar
 import com.sukisu.nova.ui.component.miuix.WarningCard
@@ -221,12 +223,15 @@ internal fun KernelModuleInstallerMiuix(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
+                            val queryFieldState = rememberControlledTextFieldState(
+                                state.query,
+                                actions.onSearchQueryChange,
+                            )
                             TextField(
-                                value = state.query,
-                                onValueChange = actions.onSearchQueryChange,
+                                state = queryFieldState,
                                 label = stringResource(R.string.kmod_search),
                                 modifier = Modifier.weight(1f),
-                                singleLine = true,
+                                lineLimits = TextFieldLineLimits.SingleLine,
                                 useLabelAsPlaceholder = state.query.isEmpty(),
                                 leadingIcon = {
                                     Icon(
@@ -1126,17 +1131,17 @@ private fun MiuixEditorDialog(
                 )
 
                 if (editor.method == KmodLoadMethod.CUSTOM) {
+                    val commandFieldState = rememberControlledTextFieldState(editor.command) {
+                        if (!installing) actions.onEditorChange(editor.copy(command = it))
+                    }
                     AppCard(modifier = Modifier.fillMaxWidth()) {
                         TextField(
-                            value = editor.command,
-                            onValueChange = {
-                                if (!installing) actions.onEditorChange(editor.copy(command = it))
-                            },
+                            state = commandFieldState,
                             label = stringResource(R.string.kmod_editor_command),
                             modifier = Modifier.fillMaxWidth(),
                             enabled = !installing,
                             useLabelAsPlaceholder = editor.command.isEmpty(),
-                            maxLines = 3,
+                            lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 3),
                         )
                     }
                     Text(
@@ -1147,21 +1152,21 @@ private fun MiuixEditorDialog(
                     )
                 }
 
+                val paramsFieldState = rememberControlledTextFieldState(editor.params) {
+                    if (!installing) {
+                        actions.onEditorChange(
+                            editor.copy(params = it, paramsImported = false),
+                        )
+                    }
+                }
                 AppCard(modifier = Modifier.fillMaxWidth()) {
                     TextField(
-                        value = editor.params,
-                        onValueChange = {
-                            if (!installing) {
-                                actions.onEditorChange(
-                                    editor.copy(params = it, paramsImported = false),
-                                )
-                            }
-                        },
+                        state = paramsFieldState,
                         label = stringResource(R.string.kmod_editor_params),
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !installing,
                         useLabelAsPlaceholder = editor.params.isEmpty(),
-                        maxLines = 2,
+                        lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 2),
                     )
                 }
                 Text(

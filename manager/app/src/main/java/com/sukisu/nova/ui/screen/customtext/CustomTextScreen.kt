@@ -36,6 +36,7 @@ import androidx.compose.material3.Text as MaterialText
 import androidx.compose.material3.TextButton as MaterialTextButton
 import com.sukisu.nova.ui.component.material.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +57,7 @@ import com.sukisu.nova.R
 import com.sukisu.nova.ui.LocalUiMode
 import com.sukisu.nova.ui.UiMode
 import com.sukisu.nova.ui.component.dialog.rememberConfirmDialog
+import com.sukisu.nova.ui.component.rememberControlledTextFieldState
 import com.sukisu.nova.ui.component.material.ExpressiveScaffold
 import com.sukisu.nova.ui.component.material.IconTile
 import com.sukisu.nova.ui.component.material.SegmentedColumn
@@ -384,26 +386,32 @@ private fun CustomTextEditDialog(
                     ) {
                         if (hasVariables) {
                             key.formatArgs.forEachIndexed { index, arg ->
-                                TextField(
-                                    value = parts[index],
-                                    onValueChange = { updatePart(index, it) },
-                                    label = defaultParts[index],
-                                    useLabelAsPlaceholder = true,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
+                                key(arg) {
+                                    val partFieldState = rememberControlledTextFieldState(parts[index]) {
+                                        updatePart(index, it)
+                                    }
+                                    TextField(
+                                        state = partFieldState,
+                                        label = defaultParts[index],
+                                        useLabelAsPlaceholder = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
                                 MiuixVariableRow(arg = arg)
                             }
+                            val lastPartFieldState = rememberControlledTextFieldState(parts.last()) {
+                                updatePart(parts.lastIndex, it)
+                            }
                             TextField(
-                                value = parts.last(),
-                                onValueChange = { updatePart(parts.lastIndex, it) },
+                                state = lastPartFieldState,
                                 label = defaultParts.last(),
                                 useLabelAsPlaceholder = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         } else {
+                            val textFieldState = rememberControlledTextFieldState(text) { text = it }
                             TextField(
-                                value = text,
-                                onValueChange = { text = it },
+                                state = textFieldState,
                                 label = defaultText,
                                 useLabelAsPlaceholder = true,
                                 modifier = Modifier.fillMaxWidth(),

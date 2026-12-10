@@ -5,6 +5,7 @@ import com.sukisu.nova.ui.component.miuix.TopAppBar
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -23,6 +24,7 @@ import com.sukisu.nova.R
 import com.sukisu.nova.ui.util.CustomTextKey
 import com.sukisu.nova.ui.util.customText
 import com.sukisu.nova.ui.component.miuix.AppCard
+import com.sukisu.nova.ui.component.rememberControlledTextFieldState
 import com.sukisu.nova.ui.component.miuix.AppScaffold
 import com.sukisu.nova.ui.theme.LocalBackgroundImagePath
 import com.sukisu.nova.ui.theme.LocalEnableBlur
@@ -156,7 +158,8 @@ private fun MiuixVersionSection(title: Int, content: @Composable ColumnScope.() 
 @Composable
 private fun MiuixVersionField(value: String, change: (String) -> Unit, label: Int, original: String, enabled: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        TextField(value, change, label = stringResource(label), enabled = enabled, singleLine = true, modifier = Modifier.fillMaxWidth())
+        val fieldState = rememberControlledTextFieldState(value, change)
+        TextField(state = fieldState, label = stringResource(label), enabled = enabled, lineLimits = TextFieldLineLimits.SingleLine, modifier = Modifier.fillMaxWidth())
         SelectionContainer { Text(stringResource(R.string.version_spoof_original_value, original),
             style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary) }
     }

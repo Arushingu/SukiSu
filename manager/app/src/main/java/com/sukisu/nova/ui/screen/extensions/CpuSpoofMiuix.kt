@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,6 +37,7 @@ import com.sukisu.nova.R
 import com.sukisu.nova.ui.util.CustomTextKey
 import com.sukisu.nova.ui.util.customText
 import com.sukisu.nova.ui.component.miuix.AppCard
+import com.sukisu.nova.ui.component.rememberControlledTextFieldState
 import com.sukisu.nova.ui.component.miuix.AppScaffold
 import com.sukisu.nova.ui.screen.settings.tools.SpoofCpuParams
 import com.sukisu.nova.ui.screen.settings.tools.spoofCpuPresetList
@@ -196,15 +198,15 @@ private fun CpuSpoofParamsSectionMiuix(s: CpuSpoofState, a: CpuSpoofActions) {
             enabled = enabled,
         )
 
+        val midrFieldState = rememberControlledTextFieldState(midr) {
+            midr = it
+            selectedPreset = "custom"
+        }
         TextField(
-            value = midr,
-            onValueChange = {
-                midr = it
-                selectedPreset = "custom"
-            },
+            state = midrFieldState,
             label = stringResource(R.string.spoof_cpu_field_midr),
             useLabelAsPlaceholder = true,
-            singleLine = true,
+            lineLimits = TextFieldLineLimits.SingleLine,
             enabled = enabled,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -270,30 +272,30 @@ private fun CpuSpoofParamsSectionMiuix(s: CpuSpoofState, a: CpuSpoofActions) {
         )
 
         if (advancedExpanded) {
+            val bogomipsFieldState = rememberControlledTextFieldState(bogomips) { bogomips = it }
             TextField(
-                value = bogomips,
-                onValueChange = { bogomips = it },
+                state = bogomipsFieldState,
                 label = stringResource(R.string.spoof_cpu_field_bogomips),
                 useLabelAsPlaceholder = true,
-                singleLine = true,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 enabled = enabled,
                 modifier = Modifier.fillMaxWidth(),
             )
+            val hwcapFieldState = rememberControlledTextFieldState(hwcap) { hwcap = it }
             TextField(
-                value = hwcap,
-                onValueChange = { hwcap = it },
+                state = hwcapFieldState,
                 label = stringResource(R.string.spoof_cpu_field_hwcap),
                 useLabelAsPlaceholder = true,
-                singleLine = true,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 enabled = enabled,
                 modifier = Modifier.fillMaxWidth(),
             )
+            val hwcap2FieldState = rememberControlledTextFieldState(hwcap2) { hwcap2 = it }
             TextField(
-                value = hwcap2,
-                onValueChange = { hwcap2 = it },
+                state = hwcap2FieldState,
                 label = stringResource(R.string.spoof_cpu_field_hwcap2),
                 useLabelAsPlaceholder = true,
-                singleLine = true,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 enabled = enabled,
                 modifier = Modifier.fillMaxWidth(),
             )

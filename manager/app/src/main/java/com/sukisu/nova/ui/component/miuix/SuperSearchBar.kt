@@ -239,6 +239,12 @@ fun SearchStatus.SearchPager(
     }
 }
 
+/**
+ * Keeps the legacy `BasicTextField(value = TextFieldValue, …)` overload on purpose: the search
+ * field needs `decorationBox` (inline leading icon / clear button) together with selection-aware
+ * text updates, and the state-based overload has no `decorationBox` slot.
+ */
+@Suppress("DEPRECATION")
 @Composable
 fun SearchBar(
     searchStatus: SearchStatus,
