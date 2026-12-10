@@ -9,7 +9,12 @@ ifeq ($(shell grep -q " current_sid(void)" $(srctree)/security/selinux/include/o
 CFLAGS_core/init.o += -DKSU_COMPAT_HAS_CURRENT_SID
 endif
 
-ifeq ($(shell grep -q "struct selinux_state " $(srctree)/security/selinux/include/security.h; echo $$?),0)
+# avc_has_perm() only carried struct selinux_state from 4.17 to 6.3. Kernel 6.4
+# dropped the argument but kept the global struct, and some vendor trees keep
+# the struct without the argument as well, so the struct alone proves nothing:
+# read the declaration in avc.h.  It wraps across lines, so the range runs to
+# the terminating semicolon and the newlines are squashed before matching.
+ifeq ($(shell grep -q "struct selinux_state " $(srctree)/security/selinux/include/security.h 2>/dev/null && sed -n '/^int avc_has_perm/,/;/p' $(srctree)/security/selinux/include/avc.h 2>/dev/null | tr -d '\n' | grep -q "struct selinux_state"; echo $$?),0)
 CFLAGS_core/init.o += -DKSU_COMPAT_HAS_SELINUX_STATE
 endif
 
