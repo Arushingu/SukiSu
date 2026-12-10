@@ -893,9 +893,12 @@ fun MainScreen(
     // a full-screen layer when one of those readers is active.
     val needsStandardMiuixBarBackdrop = uiMode == UiMode.Miuix && !enableFloatingBottomBar &&
         !useNavigationRail
+    // The floating Miuix bar is a glass capsule too, so it needs the same page capture.
+    val needsFloatingMiuixGlass = uiMode == UiMode.Miuix && enableFloatingBottomBar &&
+        !useNavigationRail
     val blurBackdrop = rememberBlurBackdrop(
-        enableBlur = enableBlur && needsStandardMiuixBarBackdrop,
-        allowProgressive = needsStandardMiuixBarBackdrop,
+        enableBlur = enableBlur && (needsStandardMiuixBarBackdrop || needsFloatingMiuixGlass),
+        allowProgressive = needsStandardMiuixBarBackdrop || needsFloatingMiuixGlass,
     )
     // The floating pills (Material bar, Miuix floating bar) sample this pager layer for their
     // liquid glass and/or progressive blur. Rail layouts show no bottom bar at all.

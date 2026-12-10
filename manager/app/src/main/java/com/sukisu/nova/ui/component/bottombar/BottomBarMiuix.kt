@@ -1,14 +1,9 @@
 package com.sukisu.nova.ui.component.bottombar
 
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.selection.selectable
@@ -25,21 +20,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.sukisu.nova.Natives
 import com.sukisu.nova.ui.LocalMainPagerState
-import com.sukisu.nova.ui.component.FloatingBottomBar
-import com.sukisu.nova.ui.component.FloatingBottomBarItem
 import com.sukisu.nova.ui.theme.LocalEnableFloatingBottomBar
 import com.sukisu.nova.ui.theme.LocalEnableFloatingBottomBarBlur
-import com.sukisu.nova.ui.theme.LocalEnableProgressiveBlur
 import com.sukisu.nova.ui.theme.backgroundAwareColor
 import com.sukisu.nova.ui.util.BlurredBar
+import com.sukisu.nova.ui.util.rememberBackdropWithAppBackground
 import com.sukisu.nova.ui.util.CustomTextKey
 import com.sukisu.nova.ui.util.customText
 import top.yukonga.miuix.kmp.basic.Badge
@@ -51,8 +41,6 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.ProgressiveBlur
-import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
-import top.yukonga.miuix.kmp.theme.LocalContentColor as MiuixLocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -68,7 +56,6 @@ fun BottomBarMiuix(
     val mainState = LocalMainPagerState.current
     val enableFloatingBottomBar = LocalEnableFloatingBottomBar.current
     val enableFloatingBottomBarBlur = LocalEnableFloatingBottomBarBlur.current
-    val progressiveBlur = LocalEnableProgressiveBlur.current && isRuntimeShaderSupported()
 
     val bottomBarIcons = rememberBottomBarIconPaths()
     val items = BottomBarDestination.entries.map { destination ->
@@ -115,56 +102,29 @@ fun BottomBarMiuix(
             )
         }
     } else {
-        val bottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            .let { inset -> if (inset != 0.dp) 8.dp + inset else 28.dp }
-        FloatingBottomBar(
-            modifier = modifier
-                .pointerInput(Unit) {
-                    detectTapGestures { }
-                }
-                .padding(start = 28.dp, end = 28.dp, bottom = bottomPadding),
-            selectedIndex = mainState.selectedPage,
-            onSelected = { mainState.animateToPage(it) },
-            backdrop = backdrop,
-            tabsCount = items.size,
-            isBlurEnabled = enableFloatingBottomBarBlur,
-            progressiveBlur = progressiveBlur,
-        ) { activateTab ->
-            items.forEachIndexed { index, (destination, label, iconPath) ->
-                FloatingBottomBarItem(
-                    selected = mainState.selectedPage == index,
-                    onClick = {
-                        activateTab(index)
-                    },
-                    modifier = Modifier.defaultMinSize(minWidth = 76.dp)
-                ) {
-                    // Icon and label take LocalContentColor so the FloatingBottomBar backdrop copy
-                    // can recolor them to the accent tone inside the indicator pill.
-                    val badge = navigationBadgeFor(index, navigationBadge, floating = true)
-                    val icon: @Composable () -> Unit = {
-                        BottomBarIconContent(
-                            icon = destination.icon,
-                            iconPath = iconPath,
-                            contentDescription = label,
-                            tint = MiuixLocalContentColor.current,
-                        )
-                    }
-                    if (badge != null) {
-                        BadgedBox(badge = { badge() }) { icon() }
-                    } else {
-                        icon()
-                    }
-                    Text(
-                        text = label,
-                        fontSize = 11.sp,
-                        lineHeight = 14.sp,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+        // The floating bar is a glass capsule, so it samples the page layer the caller records for
+        // it, with the wallpaper sources stacked underneath: that is what keeps it readable and
+        // correct over a custom background and over a dynamic wallpaper.
+        val glassBackdrop = if (enableFloatingBottomBarBlur) {
+            rememberBackdropWithAppBackground(blurBackdrop)
+        } else {
+            null
         }
+        GlassDockMiuix(
+            items = items.mapIndexed { index, (destination, label, iconPath) ->
+                GlassDockItem(
+                    icon = destination.icon,
+                    iconPath = iconPath,
+                    label = label,
+                    contentDescription = label,
+                    badge = navigationBadgeFor(index, navigationBadge, floating = true),
+                )
+            },
+            selectedIndex = mainState.selectedPage,
+            onSelect = { mainState.animateToPage(it) },
+            backdrop = glassBackdrop,
+            modifier = modifier,
+        )
     }
 }
 
