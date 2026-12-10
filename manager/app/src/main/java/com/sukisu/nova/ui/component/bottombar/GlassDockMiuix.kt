@@ -397,7 +397,9 @@ fun GlassDockMiuix(
                         BottomBarIconContent(
                             icon = item.icon,
                             iconPath = item.iconPath,
-                            contentDescription = null,
+                            // The label below is the visible caption, so the icon keeps the
+                            // destination's own description for screen readers only when given.
+                            contentDescription = item.contentDescription,
                             tint = tint,
                             size = GlassNavigationBarDefaults.IconSize,
                         )
