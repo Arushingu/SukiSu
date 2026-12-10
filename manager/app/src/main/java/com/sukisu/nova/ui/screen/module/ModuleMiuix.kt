@@ -106,7 +106,6 @@ import com.sukisu.nova.data.model.Module
 import com.sukisu.nova.data.model.ModuleUpdateInfo
 import com.sukisu.nova.data.repository.isSoftRebootPreferred
 import com.sukisu.nova.R
-import com.sukisu.nova.ui.component.bottombar.LocalRailCenterObstructionStart
 import com.sukisu.nova.ui.component.bottombar.LocalRailTitleAlpha
 import com.sukisu.nova.ui.component.bottombar.miuixPageHorizontalInsets
 import com.sukisu.nova.ui.component.bottombar.miuixPageTopBarInsets

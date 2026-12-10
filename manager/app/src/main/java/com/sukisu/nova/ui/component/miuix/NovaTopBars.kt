@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sukisu.nova.ui.component.FloatingTopBarPill
+import com.sukisu.nova.ui.component.bottombar.LocalRailCenterObstructionStart
 import com.sukisu.nova.ui.component.floatingTopBarPillColor
 import com.sukisu.nova.ui.theme.LocalBackgroundImagePath
 import com.sukisu.nova.ui.theme.LocalEnableBlur
@@ -79,6 +80,10 @@ fun TopAppBar(
             navigationIcon = navigationIcon,
             actions = actions,
             scrollBehavior = scrollBehavior,
+            // While the navigation rail is collapsed, its pill sits over the page edge and would
+            // start covering a centred title; the rail publishes where it ends so the bar can
+            // narrow the title instead of letting it slide underneath.
+            centerObstructionStart = LocalRailCenterObstructionStart.current(),
             defaultWindowInsetsPadding = defaultWindowInsetsPadding,
             titlePadding = titlePadding,
             navigationIconPadding = navigationIconPadding,
@@ -99,6 +104,7 @@ fun TopAppBar(
         navigationIcon = navigationIcon,
         actions = actions,
         scrollBehavior = scrollBehavior,
+        centerObstructionStart = LocalRailCenterObstructionStart.current(),
         defaultWindowInsetsPadding = defaultWindowInsetsPadding,
         titlePadding = titlePadding,
         navigationIconPadding = navigationIconPadding,
@@ -141,6 +147,8 @@ fun SmallTopAppBar(
             navigationIcon = navigationIcon,
             actions = actions,
             scrollBehavior = scrollBehavior,
+            // See [TopAppBar]: the collapsed rail's pill would otherwise cover a centred title.
+            centerObstructionStart = LocalRailCenterObstructionStart.current(),
             defaultWindowInsetsPadding = defaultWindowInsetsPadding,
             titlePadding = titlePadding,
             navigationIconPadding = navigationIconPadding,
@@ -188,6 +196,7 @@ fun SmallTopAppBar(
         // SmallTopAppBar pins the shared scroll state, so the page's nested-scroll connection
         // cannot collapse the floating row and stop eating the first scroll.
         scrollBehavior = scrollBehavior,
+        centerObstructionStart = LocalRailCenterObstructionStart.current(),
         defaultWindowInsetsPadding = defaultWindowInsetsPadding,
         titlePadding = titlePadding,
         navigationIconPadding = navigationIconPadding,
@@ -217,6 +226,7 @@ private fun FloatingMiuixLargeTopAppBar(
     navigationIcon: @Composable () -> Unit,
     actions: @Composable RowScope.() -> Unit,
     scrollBehavior: ScrollBehavior?,
+    centerObstructionStart: Dp,
     defaultWindowInsetsPadding: Boolean,
     titlePadding: Dp,
     navigationIconPadding: Dp,
@@ -265,6 +275,7 @@ private fun FloatingMiuixLargeTopAppBar(
             }
         },
         scrollBehavior = scrollBehavior,
+        centerObstructionStart = centerObstructionStart,
         defaultWindowInsetsPadding = defaultWindowInsetsPadding,
         titlePadding = titlePadding,
         navigationIconPadding = navigationIconPadding,
