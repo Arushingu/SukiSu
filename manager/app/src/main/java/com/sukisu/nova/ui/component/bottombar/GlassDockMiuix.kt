@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -17,8 +18,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -34,10 +35,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
@@ -45,6 +52,12 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -58,6 +71,7 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassMotion
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPanel
+import top.yukonga.miuix.kmp.glass.glassPressScale
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.GlassShadows
@@ -181,10 +195,28 @@ fun GlassDockMiuix(
     // only places it horizontally.
     val indicatorRest = GlassNavigationBarDefaults.indicatorColor()
     val indicatorPressed = GlassNavigationBarDefaults.indicatorPressedColor()
+    val indicatorHeight = GlassNavigationBarDefaults.Height -
+        GlassNavigationBarDefaults.IndicatorPaddingVertical * 2
+    // A press also squeezes the indicator, not just recolours it: the library treats the indicator
+    // as a physical surface, so the fill springs in on press and relaxes on release.
+    val pressedIndicator = pressedIndex >= 0
     val indicatorFill by animateColorAsState(
-        targetValue = if (pressedIndex >= 0) indicatorPressed else indicatorRest,
-        animationSpec = GlassMotion.navContent(),
+        targetValue = if (pressedIndicator) indicatorPressed else indicatorRest,
+        animationSpec = if (pressedIndicator) {
+            GlassMotion.navPressEnter()
+        } else {
+            GlassMotion.navPressExit()
+        },
         label = "dockIndicator",
+    )
+    val indicatorScale by animateFloatAsState(
+        targetValue = if (pressedIndicator) {
+            glassPressScale(with(density) { indicatorHeight.toPx() }, density.density)
+        } else {
+            1f
+        },
+        animationSpec = if (pressedIndicator) GlassMotion.pressDown() else GlassMotion.pressUp(),
+        label = "dockIndicatorPress",
     )
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottomPadding = if (bottomInset != 0.dp) 8.dp + bottomInset else 28.dp
@@ -346,8 +378,12 @@ fun GlassDockMiuix(
                         placeable.placeRelative(IntOffset(start, 0))
                     }
                 }
+                .graphicsLayer {
+                    scaleX = indicatorScale
+                    scaleY = indicatorScale
+                }
                 .clip(capsule)
-                .background(indicatorFill),
+                .drawBehind { drawRect(indicatorFill) },
         )
 
         Row(
@@ -378,11 +414,41 @@ fun GlassDockMiuix(
                         .weight(1f)
                         .heightIn(min = height)
                         .graphicsLayer { alpha = pressAlpha }
-                        .selectable(
-                            selected = selected,
-                            enabled = interactionEnabled,
-                            role = Role.Tab,
-                            onClick = { onSelectState(position) },
+                        // No selectable/clickable here on purpose: the bar's own gesture already
+                        // turns a tap into a selection, and an inner clickable would both fire a
+                        // second time and paint the theme's ripple over the glass capsule. The
+                        // library exposes only semantics + focus, so match that.
+                        .then(
+                            if (interactionEnabled) {
+                                Modifier
+                                    .semantics(mergeDescendants = true) {
+                                        role = Role.Tab
+                                        this.selected = selected
+                                        (item.contentDescription ?: item.label).let {
+                                            contentDescription = it
+                                        }
+                                        onClick {
+                                            onSelectState(position)
+                                            true
+                                        }
+                                    }
+                                    .onKeyEvent { event ->
+                                        val activationKey = event.key == Key.Enter ||
+                                            event.key == Key.NumPadEnter ||
+                                            event.key == Key.Spacebar
+                                        if (activationKey) {
+                                            if (event.type == KeyEventType.KeyUp) {
+                                                onSelectState(position)
+                                            }
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    }
+                                    .focusable()
+                            } else {
+                                Modifier.clearAndSetSemantics { }
+                            },
                         )
                         .padding(
                             horizontal = GlassNavigationBarDefaults.IndicatorOverhang,
