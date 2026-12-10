@@ -32,6 +32,7 @@ import com.sukisu.nova.ui.util.BlurredBar
 import com.sukisu.nova.ui.util.rememberBlurBackdrop
 import top.yukonga.miuix.kmp.basic.*
 import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.icon.symbol.Back
@@ -53,7 +54,7 @@ internal fun VersionSpoofMiuix(s: VersionSpoofState, a: VersionSpoofActions, ver
                 title = customText(CustomTextKey.EXTENSION_VERSION_SPOOF),
                 color = barColor,
                 navigationIcon = {
-                    IconButton(onClick = a.onBack) {
+                    GlassIconButton(onClick = a.onBack) {
                         val layoutDirection = LocalLayoutDirection.current
                         Icon(
                             modifier = Modifier.graphicsLayer {

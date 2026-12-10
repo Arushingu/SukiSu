@@ -31,6 +31,7 @@ import com.sukisu.nova.ui.util.BlurredBar
 import com.sukisu.nova.ui.util.rememberBlurBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -76,7 +77,7 @@ internal fun SuSFSMiuix(
                     color = barColor,
                     title = customText(CustomTextKey.EXTENSION_SUSFS),
                     navigationIcon = {
-                        IconButton(onClick = onBack) {
+                        GlassIconButton(onClick = onBack) {
                             val layoutDirection = LocalLayoutDirection.current
                             Icon(
                                 modifier = Modifier.graphicsLayer {

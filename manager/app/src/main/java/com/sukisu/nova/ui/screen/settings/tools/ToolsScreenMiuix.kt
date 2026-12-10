@@ -40,6 +40,7 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import com.sukisu.nova.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.icon.symbol.Back
@@ -69,7 +70,7 @@ fun ToolsMiuix(
                     title = customText(CustomTextKey.PAGE_TOOLS),
                     scrollBehavior = scrollBehavior,
                     navigationIcon = {
-                        IconButton(onClick = actions.onBack) {
+                        GlassIconButton(onClick = actions.onBack) {
                             val layoutDirection = LocalLayoutDirection.current
                             Icon(
                                 modifier = Modifier.graphicsLayer {

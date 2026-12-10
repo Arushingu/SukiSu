@@ -3,6 +3,7 @@ package com.sukisu.nova.ui.util
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.compositionLocalOf
@@ -38,6 +39,15 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * Miuix dialogs, menus and search surfaces sample it so their frost matches the page behind them.
  */
 val LocalPageBackdrop = compositionLocalOf<LayerBackdrop?> { null }
+
+/**
+ * Capture the current page handed to its top bar through `BlurredBar`.
+ *
+ * The top bar is a glass app bar and frosts itself, so `BlurredBar` only forwards the capture here
+ * instead of painting a band of its own. The bar stacks the wallpaper sources under it before
+ * sampling, which is what keeps the glass correct over a custom background or a dynamic wallpaper.
+ */
+val LocalMiuixTopBarBackdrop = compositionLocalOf<LayerBackdrop?> { null }
 
 /** Blur radius shared by the standard bar blur and its progressive variant. */
 const val BarBlurRadius: Float = 25f
@@ -148,6 +158,14 @@ fun BlurredBar(
     progressiveGradient: ProgressiveBlur = ProgressiveBlur.Top,
     content: @Composable () -> Unit,
 ) {
+    if (progressiveGradient == ProgressiveBlur.Top) {
+        // The top bar is the glass app bar now: it paints its own band and samples the backdrop
+        // directly, so painting one here too would frost the bar twice. Only hand it the capture.
+        CompositionLocalProvider(LocalMiuixTopBarBackdrop provides backdrop) {
+            content()
+        }
+        return
+    }
     val isScrolled by remember(scrollBehavior) {
         derivedStateOf {
             scrollBehavior?.state?.collapsedFraction?.let { it > 0.01f } ?: true

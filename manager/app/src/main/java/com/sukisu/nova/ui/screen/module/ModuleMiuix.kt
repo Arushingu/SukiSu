@@ -106,7 +106,6 @@ import com.sukisu.nova.data.model.Module
 import com.sukisu.nova.data.model.ModuleUpdateInfo
 import com.sukisu.nova.data.repository.isSoftRebootPreferred
 import com.sukisu.nova.R
-import com.sukisu.nova.ui.component.bottombar.LocalRailTitleAlpha
 import com.sukisu.nova.ui.component.bottombar.miuixPageHorizontalInsets
 import com.sukisu.nova.ui.component.bottombar.miuixPageTopBarInsets
 import com.sukisu.nova.ui.component.dialog.rememberConfirmDialog
@@ -177,7 +176,6 @@ import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.glassSearchBarTransition
 import top.yukonga.miuix.kmp.glass.GlassTextField
-import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Download
@@ -304,12 +302,12 @@ fun ModulePagerMiuix(
         topBarVisible = searchStatus.isCollapsed(),
         topBar = {
             BlurredBar(backdrop = backdrop, scrollBehavior = scrollBehavior) {
-                searchStatus.TopAppBarAnim(backgroundColor = barColor) {
+                searchStatus.TopAppBarAnim {
                     TopAppBar(
                         color = barColor,
                         title = customText(CustomTextKey.PAGE_MODULES),
                         actions = {
-                            IconButton(
+                            GlassIconButton(
                                 onClick = actions.onOpenKernelModules,
                             ) {
                                 Icon(
@@ -425,7 +423,7 @@ fun ModulePagerMiuix(
                             }
                         },
                         navigationIcon = {
-                            IconButton(
+                            GlassIconButton(
                                 onClick = actions.onOpenRepo,
                             ) {
                                 Icon(

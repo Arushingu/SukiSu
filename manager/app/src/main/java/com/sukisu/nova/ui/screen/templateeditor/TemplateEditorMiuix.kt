@@ -43,6 +43,7 @@ import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import com.sukisu.nova.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.icon.symbol.Back
@@ -191,7 +192,7 @@ private fun TopBar(
             color = barColor,
             title = title,
             navigationIcon = {
-                IconButton(
+                GlassIconButton(
                     onClick = onBack
                 ) {
                     val layoutDirection = LocalLayoutDirection.current
@@ -208,7 +209,7 @@ private fun TopBar(
             actions = {
                 when {
                     !readOnly && !isCreation -> {
-                        IconButton(
+                        GlassIconButton(
                             onClick = onDelete
                         ) {
                             Icon(
@@ -220,7 +221,7 @@ private fun TopBar(
                     }
 
                     isCreation -> {
-                        IconButton(
+                        GlassIconButton(
                             onClick = onSave
                         ) {
                             Icon(
@@ -256,4 +257,3 @@ private fun TextEdit(
         enabled = enabled,
     )
 }
-

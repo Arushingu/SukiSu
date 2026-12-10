@@ -43,6 +43,7 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import com.sukisu.nova.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.icon.symbol.Back
@@ -72,7 +73,7 @@ fun UmountManagerMiuix(
                     title = customText(CustomTextKey.PAGE_UMOUNT),
                     color = barColor,
                     navigationIcon = {
-                        IconButton(onClick = actions.onBack) {
+                        GlassIconButton(onClick = actions.onBack) {
                             val layoutDirection = LocalLayoutDirection.current
                             Icon(
                                 modifier = Modifier.graphicsLayer {
@@ -85,7 +86,7 @@ fun UmountManagerMiuix(
                         }
                     },
                     actions = {
-                        IconButton(onClick = actions.onRefresh) {
+                        GlassIconButton(onClick = actions.onRefresh) {
                             Icon(
                                 imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
                                 contentDescription = null,

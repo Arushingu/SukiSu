@@ -114,7 +114,6 @@ import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.glassSearchBarTransition
-import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
@@ -184,12 +183,12 @@ fun SulogScreenMiuix(
         topBarVisible = searchStatus.isCollapsed(),
         topBar = {
             BlurredBar(backdrop) {
-                searchStatus.TopAppBarAnim(backgroundColor = barColor) {
+                searchStatus.TopAppBarAnim {
                     TopAppBar(
                         color = barColor,
                         title = customText(CustomTextKey.PAGE_SULOG),
                         navigationIcon = {
-                            IconButton(
+                            GlassIconButton(
                                 onClick = actions.onBack,
                             ) {
                                 val layoutDirection = LocalLayoutDirection.current
@@ -204,7 +203,7 @@ fun SulogScreenMiuix(
                             }
                         },
                         actions = {
-                            IconButton(
+                            GlassIconButton(
                                 modifier = Modifier.padding(end = 8.dp),
                                 onClick = actions.onCleanFile,
                             ) {

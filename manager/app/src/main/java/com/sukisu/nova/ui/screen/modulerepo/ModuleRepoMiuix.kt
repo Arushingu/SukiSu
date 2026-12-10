@@ -107,6 +107,7 @@ import com.sukisu.nova.ui.util.isDownloadAvailable
 import com.sukisu.nova.ui.util.verticalOnly
 import com.sukisu.nova.ui.util.rememberBlurBackdrop
 import com.sukisu.nova.ui.util.rememberContentReady
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.DropdownImpl
@@ -176,7 +177,7 @@ fun ModuleRepoScreenMiuix(
         topBarVisible = searchStatus.isCollapsed(),
         topBar = {
             BlurredBar(backdrop) {
-                searchStatus.TopAppBarAnim(backgroundColor = barColor) {
+                searchStatus.TopAppBarAnim {
                     TopAppBar(
                         color = barColor,
                         title = customText(CustomTextKey.PAGE_MODULE_REPO),
@@ -220,7 +221,7 @@ fun ModuleRepoScreenMiuix(
                             }
                         },
                         navigationIcon = {
-                            IconButton(
+                            GlassIconButton(
                                 onClick = actions.onBack
                             ) {
                                 val layoutDirection = LocalLayoutDirection.current
@@ -1271,7 +1272,7 @@ fun ModuleRepoDetailScreenMiuix(
                     title = state.detail?.module?.moduleName ?: module.moduleName,
                     scrollBehavior = scrollBehavior,
                     navigationIcon = {
-                        IconButton(
+                        GlassIconButton(
                             onClick = actions.onBack
                         ) {
                             val layoutDirection = LocalLayoutDirection.current
@@ -1283,7 +1284,7 @@ fun ModuleRepoDetailScreenMiuix(
                         }
                     }, actions = {
                         if (state.webUrl.isNotEmpty()) {
-                            IconButton(
+                            GlassIconButton(
                                 onClick = actions.onOpenWebUrl
                             ) {
                                 Icon(

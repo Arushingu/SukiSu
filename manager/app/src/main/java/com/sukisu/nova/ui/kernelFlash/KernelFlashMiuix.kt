@@ -49,6 +49,7 @@ import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import com.sukisu.nova.ui.component.miuix.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.icon.symbol.Back
@@ -92,7 +93,7 @@ fun KernelFlashMiuix(
                     ),
                     color = barColor,
                     navigationIcon = {
-                        IconButton(
+                        GlassIconButton(
                             modifier = Modifier.padding(start = 16.dp),
                             onClick = actions.onBack
                         ) {
@@ -108,7 +109,7 @@ fun KernelFlashMiuix(
                         }
                     },
                     actions = {
-                        IconButton(
+                        GlassIconButton(
                             modifier = Modifier.padding(end = 16.dp),
                             onClick = { actions.onSaveLog(logText) }
                         ) {

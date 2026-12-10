@@ -160,6 +160,7 @@ import com.sukisu.nova.ui.theme.backgroundAwareCardColors
 import com.sukisu.nova.ui.theme.backgroundAwareColor
 import com.sukisu.nova.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.icon.symbol.Back
@@ -377,7 +378,7 @@ fun ColorPaletteScreenMiuix(
                     color = barColor,
                     title = customText(CustomTextKey.PAGE_APPEARANCE),
                     navigationIcon = {
-                        IconButton(
+                        GlassIconButton(
                             onClick = actions.onBack
                         ) {
                             val layoutDirection = LocalLayoutDirection.current

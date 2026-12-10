@@ -74,7 +74,6 @@ import androidx.compose.ui.unit.sp
 import com.sukisu.nova.data.model.AppInfo
 import com.sukisu.nova.R
 import com.sukisu.nova.ui.component.AppIconImage
-import com.sukisu.nova.ui.component.bottombar.LocalRailTitleAlpha
 import com.sukisu.nova.ui.component.bottombar.miuixPageHorizontalInsets
 import com.sukisu.nova.ui.component.bottombar.miuixPageTopBarInsets
 import com.sukisu.nova.ui.component.ListPopupDefaults
@@ -121,7 +120,6 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.glassSearchBarTransition
-import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.MoreCircle
@@ -217,12 +215,12 @@ fun SuperUserPagerMiuix(
         topBarVisible = searchStatus.isCollapsed(),
         topBar = {
             BlurredBar(backdrop = backdrop, scrollBehavior = scrollBehavior) {
-                searchStatus.TopAppBarAnim(backgroundColor = barColor) {
+                searchStatus.TopAppBarAnim {
                     TopAppBar(
                         color = barColor,
                         title = customText(CustomTextKey.PAGE_SUPERUSER),
                         navigationIcon = {
-                            IconButton(
+                            GlassIconButton(
                                 onClick = actions.onOpenSulog,
                             ) {
                                 Icon(

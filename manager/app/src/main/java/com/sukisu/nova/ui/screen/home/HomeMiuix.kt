@@ -108,6 +108,7 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import com.sukisu.nova.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -411,7 +412,7 @@ private fun TopBar(
             color = barColor,
             title = customText(CustomTextKey.HOME_TITLE),
             navigationIcon = {
-                IconButton(onClick = onOpenThemeStore) {
+                GlassIconButton(onClick = onOpenThemeStore) {
                     Icon(
                         imageVector = Icons.Rounded.Storefront,
                         contentDescription = customText(CustomTextKey.PAGE_THEME_STORE),
