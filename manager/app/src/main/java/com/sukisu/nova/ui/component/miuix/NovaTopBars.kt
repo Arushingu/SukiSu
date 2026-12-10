@@ -1,6 +1,9 @@
 package com.sukisu.nova.ui.component.miuix
 
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -8,6 +11,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sukisu.nova.ui.component.bottombar.LocalRailCenterObstructionStart
 import com.sukisu.nova.ui.component.bottombar.LocalRailTitleAlpha
+import com.sukisu.nova.ui.component.bottombar.miuixSafeInsets
 import com.sukisu.nova.ui.util.LocalMiuixTopBarBackdrop
 import com.sukisu.nova.ui.util.rememberBackdropWithAppBackground
 import com.sukisu.nova.ui.util.shouldShowSplitPane
@@ -119,9 +123,13 @@ private fun GlassTopBar(
     // (exported frame snapshots) instead of sampling an empty layer.
     val pageBackdrop = LocalMiuixTopBarBackdrop.current
     val glassBackdrop = rememberBackdropWithAppBackground(pageBackdrop)
+    // The bar spans the whole window, status bar included: its content carries the insets, which
+    // is what lets the glass sit under the status bar like the upstream bars do.
+    val contentInsets = miuixSafeInsets().only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
     GlassTopAppBar(
         title = title,
         modifier = modifier,
+        contentModifier = Modifier.windowInsetsPadding(contentInsets),
         expandable = expandable,
         // The band belongs to the upstream bar: it fades in with the scroll instead of following
         // the page's own frost switch.
@@ -130,7 +138,8 @@ private fun GlassTopBar(
         largeTitle = largeTitle,
         subtitle = subtitle,
         scrollBehavior = scrollBehavior,
-        defaultWindowInsetsPadding = defaultWindowInsetsPadding,
+        // The insets ride on contentModifier instead, so the glass can extend under the status bar.
+        defaultWindowInsetsPadding = false,
         centerObstructionStart = LocalRailCenterObstructionStart.current(),
         titleAlpha = LocalRailTitleAlpha.current,
         navigationIcon = navigationIcon,

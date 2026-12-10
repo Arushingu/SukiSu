@@ -6,18 +6,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import com.sukisu.nova.ui.component.TopBarVeil
 import com.sukisu.nova.ui.theme.LocalBackgroundImagePath
-import com.sukisu.nova.ui.theme.LocalTopBarBandProgress
-import com.sukisu.nova.ui.theme.TopBarBandProgressState
 import top.yukonga.miuix.kmp.basic.FabPosition
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ToolbarPosition
@@ -61,40 +57,36 @@ fun AppScaffold(
         animationSpec = tween(durationMillis = 150),
         label = "AppScaffoldTopBarAlpha",
     )
-    // The large bars publish their collapse progress here; BlurredBar fades its band with it so
-    // the frost appears while content scrolls under the bar and disappears again at the top.
-    val topBarBandProgress = remember { TopBarBandProgressState() }
-    CompositionLocalProvider(LocalTopBarBandProgress provides topBarBandProgress) {
-        Scaffold(
-            modifier = modifier,
-            topBar = {
-                // A full-screen search pager draws its own translucent scrim over the page. Leaving
-                // the bar painted underneath makes its surface/blur band show through as a dark
-                // rectangle around the search field, so the caller can fade the bar out. The
-                // graphics layer keeps the slot's height, so the content behind the scrim does not
-                // jump while the header is hidden.
-                Box(
-                    modifier = Modifier.graphicsLayer {
+    Scaffold(
+        modifier = modifier,
+        topBar = {
+            // A full-screen search pager draws its own translucent scrim over the page. Leaving
+            // the bar painted underneath makes its glass band show through as a dark rectangle
+            // around the search field, so the caller can fade the bar out. The graphics layer
+            // keeps the slot's height, so the content behind the scrim does not jump while the
+            // header is hidden.
+            //
+            // The bar is the glass app bar and frosts itself, so nothing is painted behind it
+            // here: an extra scrim would hide the page and the wallpaper the glass samples.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
                         alpha = topBarAlpha.value
                     }
-                ) {
-                    // The veil reads the top-bar style itself: over a wallpaper the floating chrome
-                    // gets a lighter scrim, while the page's BlurredBar keeps supplying the blur
-                    // band. Keeping the same wrapper in every style also avoids rebuilding the
-                    // bar's composition (and its scroll state) when the setting is flipped.
-                    TopBarVeil(MiuixTheme.colorScheme.surface) { topBar() }
-                }
-            },
-            bottomBar = bottomBar,
-            floatingActionButton = floatingActionButton,
-            floatingActionButtonPosition = floatingActionButtonPosition,
-            floatingToolbar = floatingToolbar,
-            floatingToolbarPosition = floatingToolbarPosition,
-            snackbarHost = snackbarHost,
-            popupHost = popupHost,
-            containerColor = resolvedContainerColor,
-            contentWindowInsets = contentWindowInsets,
-            content = content,
-        )
-    }
+            ) {
+                topBar()
+            }
+        },
+        bottomBar = bottomBar,
+        floatingActionButton = floatingActionButton,
+        floatingActionButtonPosition = floatingActionButtonPosition,
+        floatingToolbar = floatingToolbar,
+        floatingToolbarPosition = floatingToolbarPosition,
+        snackbarHost = snackbarHost,
+        popupHost = popupHost,
+        containerColor = resolvedContainerColor,
+        contentWindowInsets = contentWindowInsets,
+        content = content,
+    )
 }
