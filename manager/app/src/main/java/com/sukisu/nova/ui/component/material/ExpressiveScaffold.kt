@@ -62,12 +62,9 @@ fun ExpressiveScaffold(
         // the capture opaque so blurring it cannot bleed black into the bar.
         MaterialTheme.colorScheme.surfaceContainer
     }
-    val contentBackdrop = rememberLayerBackdrop {
-        if (captureBaseColor.alpha > 0f) {
-            drawRect(captureBaseColor)
-        }
-        drawContent()
-    }
+    val contentBackdrop = rememberLayerBackdrop(
+        backgroundColor = if (captureBaseColor.alpha > 0f) captureBaseColor else Color.Unspecified,
+    )
     // Only the progressive blur switch asks for the band; the glass top-bar style no longer
     // forces it on, so turning the switch off really turns the frost off.
     val barBackdropActive = progressiveBlur

@@ -500,6 +500,14 @@ class SettingsRepositoryImpl : SettingsRepository {
         get() = prefs.getBoolean("miuix_monet", false)
         set(value) = prefs.edit { putBoolean("miuix_monet", value) }
 
+    override var miuixPureBlack: Boolean
+        get() = prefs.getBoolean("miuix_pure_black", false)
+        set(value) = prefs.edit { putBoolean("miuix_pure_black", value) }
+
+    override var enableFloatingBottomBarBlur: Boolean
+        get() = prefs.getBoolean("enable_floating_bottom_bar_blur", false)
+        set(value) = prefs.edit { putBoolean("enable_floating_bottom_bar_blur", value) }
+
     override var keyColor: Int
         get() = prefs.getInt("key_color", 0)
         set(value) = prefs.edit { putInt("key_color", value) }
@@ -536,9 +544,6 @@ class SettingsRepositoryImpl : SettingsRepository {
         get() = prefs.getBoolean("enable_floating_bottom_bar", false)
         set(value) = prefs.edit { putBoolean("enable_floating_bottom_bar", value) }
 
-    override var enableFloatingBottomBarBlur: Boolean
-        get() = prefs.getBoolean("enable_floating_bottom_bar_blur", false)
-        set(value) = prefs.edit { putBoolean("enable_floating_bottom_bar_blur", value) }
 
     override var topBarStyle: Int
         get() = prefs.getInt("top_bar_style", 0).coerceIn(0, 2)

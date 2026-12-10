@@ -28,6 +28,7 @@ data class ColorPaletteUiState(
     // Preview inputs, all committed values; the in-flight slider drafts are folded in on top.
     val keyColor: Int = 0,
     val miuixMonet: Boolean = false,
+    val miuixPureBlack: Boolean = false,
     val currentColorMode: ColorMode = ColorMode.SYSTEM,
     val currentPaletteStyle: PaletteStyle = PaletteStyle.TonalSpot,
     val currentColorSpec: ColorSpec.SpecVersion = ColorSpec.SpecVersion.SPEC_2025,
@@ -101,6 +102,7 @@ data class ColorPaletteScreenActions(
     val onBack: () -> Unit,
     val onSetThemeMode: (Int) -> Unit,
     val onSetMiuixMonet: (Boolean) -> Unit,
+    val onSetMiuixPureBlack: (Boolean) -> Unit,
     val onSetKeyColor: (Int) -> Unit,
     val onSetColorMode: (ColorMode) -> Unit,
     val onSetColorStyle: (String) -> Unit,

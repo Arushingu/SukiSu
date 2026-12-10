@@ -15,6 +15,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.materialkolor.dynamiccolor.ColorSpec
 import com.sukisu.nova.ui.webui.MonetColorsProvider
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
+import top.yukonga.miuix.kmp.theme.Colors
 import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeColorSpec
@@ -62,7 +63,9 @@ fun MiuixKernelSUTheme(
             // Overlay after the background-aware contrast tweak: an explicit theme/user colour
             // always wins. The tokens are resolved once per theme change, not per frame.
             val overlaidColors = readableColors.withAppearance(appSettings.appearance?.colorsFor(darkTheme))
-            MiuixTheme(overlaidColors) {
+            val pureBlack = appSettings.miuixPureBlack && appSettings.colorMode.isMonet && darkTheme
+            val themeColors = if (pureBlack) overlaidColors.withPureBlackBackground() else overlaidColors
+            MiuixTheme(themeColors) {
                 MonetColorsProvider.UpdateCss()
                 CompositionLocalProvider(
                     LocalContentColor provides MiuixTheme.colorScheme.onBackground,
@@ -109,3 +112,5 @@ internal fun rememberMiuixThemeController(appSettings: AppSettings, darkTheme: B
         )
     }
 }
+
+internal fun Colors.withPureBlackBackground(): Colors = copy(background = Color.Black, surface = Color.Black)

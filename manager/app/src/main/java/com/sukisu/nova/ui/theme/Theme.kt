@@ -70,6 +70,8 @@ data class AppSettings(
     val colorSpec: ColorSpec.SpecVersion,
     /** Static user/theme overrides applied on top of the generated palette. */
     val appearance: ResolvedAppearance? = null,
+    /** Render Monet palettes on a pure black background in dark mode. */
+    val miuixPureBlack: Boolean = false,
 )
 
 val PaletteStyle.supportsSpec2025: Boolean
@@ -124,6 +126,7 @@ object ThemeController {
             paletteStyle = paletteStyle,
             colorSpec = colorSpec,
             appearance = AppearanceOverlayStore.load(repo),
+            miuixPureBlack = repo.miuixPureBlack,
         )
     }
 }
@@ -192,6 +195,7 @@ val LocalTopBarPillFade = staticCompositionLocalOf { true }
 val LocalEnableFloatingBottomBar = staticCompositionLocalOf { false }
 
 val LocalEnableFloatingBottomBarBlur = staticCompositionLocalOf { false }
+
 
 val LocalEnableNavigationBadge = staticCompositionLocalOf { true }
 

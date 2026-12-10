@@ -168,6 +168,7 @@ class SettingsViewModel(
             val appIconDynamicColor = repo.appIconDynamicColor
             val themeMode = repo.themeMode
             val miuixMonet = repo.miuixMonet
+            val miuixPureBlack = repo.miuixPureBlack
             val keyColor = repo.keyColor
             val enablePredictiveBack = repo.enablePredictiveBack
             val enableSwipeDismiss = repo.enableSwipeDismiss
@@ -297,6 +298,7 @@ homePillScale = HomeStatusStyle.coercePillScale(repo.homePillScale),
                     appearanceData = appearanceData,
                     themeMode = themeMode,
                     miuixMonet = miuixMonet,
+                    miuixPureBlack = miuixPureBlack,
                     keyColor = keyColor,
                     enablePredictiveBack = enablePredictiveBack,
                     enableSwipeDismiss = enableSwipeDismiss,
@@ -3436,6 +3438,11 @@ homePillScale = repo.homePillScale,
     fun setColorMode(mode: ColorMode) {
         repo.themeMode = mode.value
         _uiState.update { it.copy(themeMode = mode.value) }
+    }
+
+    fun setMiuixPureBlack(enabled: Boolean) {
+        repo.miuixPureBlack = enabled
+        _uiState.update { it.copy(miuixPureBlack = enabled) }
     }
 
     fun setMiuixMonet(enabled: Boolean) {

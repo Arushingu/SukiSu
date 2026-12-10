@@ -25,6 +25,7 @@ data class SettingsUiState(
     val appIconDynamicColor: Boolean = false,
     val themeMode: Int = 0,
     val miuixMonet: Boolean = false,
+    val miuixPureBlack: Boolean = false,
     val keyColor: Int = 0,
     val colorStyle: String = PaletteStyle.TonalSpot.name,
     val colorSpec: String = ColorSpec.SpecVersion.SPEC_2025.name,

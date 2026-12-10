@@ -182,6 +182,10 @@
     <string name="settings_theme_mode_system">Sistemi takip et</string>
     <string name="settings_theme_mode_light">Aydınlık</string>
     <string name="settings_theme_mode_dark">Karanlık</string>
+    <string name="settings_theme_pure_black">Saf siyah arka plan</string>
+    <string name="settings_theme_pure_black_summary">Koyu modda saf siyah arka plan kullan</string>
+    <string name="settings_theme_group_interface">Arayüz</string>
+    <string name="settings_theme_group_navigation">Gezinme</string>
     <string name="settings_monet">Monet\'i etkinleştir</string>
     <string name="settings_key_color">Ana renk</string>
     <string name="settings_key_color_default">Varsayılan</string>

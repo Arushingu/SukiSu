@@ -186,6 +186,7 @@ import com.sukisu.nova.ui.viewmodel.SuperUserViewModel
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
 import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
 import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
@@ -329,7 +330,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            val dynamicFrameBackdrop = rememberLayerBackdrop(onDraw = dynamicFrameOnDraw)
+            val dynamicFrameBackdrop = rememberLayerBackdrop()
             // A replaced wallpaper must not keep showing the previous video's frozen frame.
             LaunchedEffect(uiState.dynamicWallpaperPath, uiState.dynamicWallpaperUpdatedAt) {
                 dynamicFrame.value = null
@@ -631,6 +632,9 @@ class MainActivity : ComponentActivity() {
                                         .drawWithContent {
                                             dynamicFrame.value
                                             dynamicFrameScrimState.value
+                                            // Draw the snapshot into the recorded layer instead of the
+                                            // backdrop content slot (rc06 dropped it).
+                                            dynamicFrameOnDraw()
                                             drawContent()
                                         }
                                         .layerBackdrop(dynamicFrameBackdrop)
@@ -905,14 +909,9 @@ fun MainScreen(
         (uiMode == UiMode.Material || enableFloatingBottomBar) &&
         (enableFloatingBottomBarBlur || enableProgressiveBlur)
 
-    val backdrop = rememberLayerBackdrop {
-        if (!hasCustomBackground) {
-            drawRect(surfaceColor)
-        } else {
-            drawRect(surfaceColor.copy(alpha = cardAlpha))
-        }
-        drawContent()
-    }
+    val backdrop = rememberLayerBackdrop(
+        backgroundColor = if (hasCustomBackground) surfaceColor.copy(alpha = cardAlpha) else surfaceColor,
+    )
 
     val settledPage = mainPagerState.pagerState.settledPage
     LaunchedEffect(settledPage) {

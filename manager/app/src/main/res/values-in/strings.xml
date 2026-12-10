@@ -217,6 +217,10 @@
     <string name="settings_theme_mode_system">Sistem</string>
     <string name="settings_theme_mode_light">Terang</string>
     <string name="settings_theme_mode_dark">Gelap</string>
+    <string name="settings_theme_pure_black">Latar belakang hitam pekat</string>
+    <string name="settings_theme_pure_black_summary">Gunakan latar belakang hitam pekat dalam mode gelap</string>
+    <string name="settings_theme_group_interface">Antarmuka</string>
+    <string name="settings_theme_group_navigation">Navigasi</string>
     <string name="settings_monet">Aktifkan Monet</string>
     <string name="settings_key_color">Warna utama</string>
     <string name="settings_key_color_default">Bawaan</string>

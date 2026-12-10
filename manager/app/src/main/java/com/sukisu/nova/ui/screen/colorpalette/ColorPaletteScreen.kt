@@ -57,6 +57,7 @@ fun ColorPaletteScreen(section: String? = null, importUri: String? = null) {
         onBack = dropUnlessResumed { navigator.pop() },
         onSetThemeMode = viewModel::setThemeMode,
         onSetMiuixMonet = viewModel::setMiuixMonet,
+        onSetMiuixPureBlack = viewModel::setMiuixPureBlack,
         onSetKeyColor = viewModel::setKeyColor,
         onSetColorMode = viewModel::setColorMode,
         onSetColorStyle = viewModel::setColorStyle,

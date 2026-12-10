@@ -573,6 +573,22 @@ fun ColorPaletteScreenMiuix(
                                         actions.onSetMiuixMonet(it)
                                     }
                                 )
+                                SwitchPreference(
+                                    title = stringResource(id = R.string.settings_theme_pure_black),
+                                    summary = stringResource(id = R.string.settings_theme_pure_black_summary),
+                                    startAction = {
+                                        Icon(
+                                            Icons.Rounded.Wallpaper,
+                                            modifier = Modifier.padding(end = 6.dp),
+                                            contentDescription = stringResource(id = R.string.settings_theme_pure_black),
+                                            tint = colorScheme.onBackground
+                                        )
+                                    },
+                                    checked = state.miuixPureBlack,
+                                    onCheckedChange = {
+                                        actions.onSetMiuixPureBlack(it)
+                                    }
+                                )
 
                                 AnimatedVisibility(
                                     visible = state.miuixMonet

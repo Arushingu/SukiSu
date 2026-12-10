@@ -120,6 +120,7 @@ interface SettingsRepository {
     var appIconDynamicColor: Boolean
     var themeMode: Int
     var miuixMonet: Boolean
+    var miuixPureBlack: Boolean
     var keyColor: Int
     var colorStyle: String
     var colorSpec: String
