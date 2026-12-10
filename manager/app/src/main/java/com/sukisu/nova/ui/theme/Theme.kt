@@ -4,10 +4,15 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import com.materialkolor.dynamiccolor.ColorSpec
 import com.sukisu.nova.data.repository.SettingsRepository
 import com.sukisu.nova.data.repository.SettingsRepositoryImpl
@@ -223,6 +228,24 @@ val LocalAppBackgroundBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null
  * frame is available yet, in which case bars fall back to their tint.
  */
 val LocalDynamicWallpaperFrameBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
+
+/**
+ * Latest low-resolution frame of the dynamic wallpaper, the raw bitmap behind
+ * [LocalDynamicWallpaperFrameBackdrop].
+ *
+ * A backdrop can only be sampled inside the window that recorded it, so a surface living in its
+ * own window (the MD3e full-screen search dialog) paints this snapshot directly instead of
+ * sampling the page it can no longer see.
+ */
+val LocalDynamicWallpaperFrame = compositionLocalOf<State<ImageBitmap?>> { mutableStateOf(null) }
+
+/**
+ * Scrim the app paints over its background, or null when the background is not dimmed.
+ *
+ * Windows that reproduce the app background themselves (the MD3e search page) apply the same scrim
+ * so they match the page behind them.
+ */
+val LocalBackgroundScrim = staticCompositionLocalOf<Color?> { null }
 
 val LocalCardBackgroundAlpha = staticCompositionLocalOf { 0.6f }
 

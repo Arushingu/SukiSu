@@ -30,7 +30,9 @@ import com.sukisu.nova.ui.theme.LocalAppBackgroundBackdrop
 import com.sukisu.nova.ui.theme.LocalAppSettings
 import com.sukisu.nova.ui.theme.MaterialExpressivePalette
 import com.sukisu.nova.ui.theme.LocalBackgroundImagePath
+import com.sukisu.nova.ui.theme.LocalBackgroundScrim
 import com.sukisu.nova.ui.theme.LocalDynamicWallpaperActive
+import com.sukisu.nova.ui.theme.LocalDynamicWallpaperFrame
 import com.sukisu.nova.ui.theme.LocalDynamicWallpaperFrameBackdrop
 import com.sukisu.nova.ui.theme.LocalCardBackgroundAlpha
 import com.sukisu.nova.ui.theme.appearanceImageEffects
@@ -331,10 +333,6 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(uiState.dynamicWallpaperPath, uiState.dynamicWallpaperUpdatedAt) {
                 dynamicFrame.value = null
             }
-            // Re-enabling the blur must not reuse a frame captured minutes ago.
-            LaunchedEffect(frameBackdropActive) {
-                if (!frameBackdropActive) dynamicFrame.value = null
-            }
             val effectiveBackgroundPath = uiState.customBackgroundUri.ifEmpty {
                 uiState.dynamicWallpaperPath
             }
@@ -373,6 +371,8 @@ class MainActivity : ComponentActivity() {
                 LocalDynamicWallpaperFrameBackdrop provides dynamicFrameBackdrop.takeIf {
                     frameBackdropActive && hasDynamicFrame
                 },
+                LocalDynamicWallpaperFrame provides dynamicFrame,
+                LocalBackgroundScrim provides dynamicFrameScrim,
                 LocalCardBackgroundAlpha provides (uiState.cardBackgroundAlphaPercent / 100f),
                 LocalUiMode provides uiMode,
                 LocalCustomTexts provides uiState.customTexts,
@@ -713,10 +713,11 @@ class MainActivity : ComponentActivity() {
                                                 android.util.Log.w("DynamicWallpaper", "background failed: $reason")
                                                 dynamicWallpaperFailed = true
                                             },
-                                            onFrameSnapshot = if (frameBackdropActive) {
-                                                { frame -> dynamicFrame.value = frame.asImageBitmap() }
-                                            } else {
-                                                null
+                                            // Snapshots stay on even without blur: the MD3e search
+                                            // page lives in its own window and repaints the
+                                            // wallpaper from this frame.
+                                            onFrameSnapshot = { frame ->
+                                                dynamicFrame.value = frame.asImageBitmap()
                                             },
                                         )
                                     }
