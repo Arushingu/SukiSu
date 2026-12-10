@@ -183,6 +183,12 @@ fun SearchAppBar(
     }
 
     val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
+    // The expanded bar is a dialog: its window background is transparent, so the container colour
+    // is the only thing between the user and the page. The stock token is opaque, which is what
+    // turned the expanded search into a solid sheet and hid the wallpaper; making it wallpaper
+    // aware lets the background show through exactly like the cards do, and leaves the stock MD3e
+    // colour in place when no wallpaper is set.
+    val expandedContainerColor = backgroundAwareColor(MaterialTheme.colorScheme.surfaceContainerLow)
     Surface(
         color = if (hasCustomBackground) {
             // The wallpaper is the page background, so the bar keeps no surface of its own and
@@ -231,6 +237,7 @@ fun SearchAppBar(
     ExpandedFullScreenContainedSearchBar(
         state = searchBarState,
         inputField = inputField,
+        colors = SearchBarDefaults.colors(containerColor = expandedContainerColor),
         windowInsets = { SearchBarDefaults.fullScreenWindowInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal) },
         content = {
             WindowNavigationEventBridge()
