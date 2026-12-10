@@ -108,6 +108,7 @@ import com.sukisu.nova.ui.util.verticalOnly
 import com.sukisu.nova.ui.util.rememberBlurBackdrop
 import com.sukisu.nova.ui.util.rememberContentReady
 import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.glassSearchBarTransition
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.DropdownImpl
@@ -172,96 +173,97 @@ fun ModuleRepoScreenMiuix(
     val barColor = if (blurActive || hasCustomBackground) Color.Transparent else colorScheme.surface
 
     AppScaffold(
-        // The expanded search pager already paints its own scrim; hiding the bar keeps its
-        // surface and blur band from showing through the scrim as a dark rectangle.
-        topBarVisible = searchStatus.isCollapsed(),
         topBar = {
             BlurredBar(backdrop) {
-                searchStatus.TopAppBarAnim {
-                    TopAppBar(
-                        color = barColor,
-                        title = customText(CustomTextKey.PAGE_MODULE_REPO),
-                        actions = {
-                            val showSortPopup = remember { mutableStateOf(false) }
-                            OverlayListPopup(
-                                show = showSortPopup.value,
-                                popupPositionProvider = ListPopupDefaults.MenuPositionProvider,
-                                alignment = PopupPositionProvider.Align.TopEnd,
-                                onDismissRequest = { showSortPopup.value = false },
-                                content = {
-                                    ListPopupColumn {
-                                        val sortOptions = listOf(
-                                            RepoSort.UPDATED to R.string.module_repos_sort_updated,
-                                            RepoSort.NAME to R.string.module_repos_sort_name,
-                                            RepoSort.STARS to R.string.module_repos_sort_stars,
+                TopAppBar(
+                    // The glass bar runs the library's search transition itself (shrink, blur,
+                    // fade) instead of the slot fading out underneath it.
+                    contentModifier = Modifier.glassSearchBarTransition(
+                        expanded = searchStatus.shouldExpand(),
+                        blurEnabled = enableBlur,
+                    ) { 1f },
+                    color = barColor,
+                    title = customText(CustomTextKey.PAGE_MODULE_REPO),
+                    actions = {
+                        val showSortPopup = remember { mutableStateOf(false) }
+                        OverlayListPopup(
+                            show = showSortPopup.value,
+                            popupPositionProvider = ListPopupDefaults.MenuPositionProvider,
+                            alignment = PopupPositionProvider.Align.TopEnd,
+                            onDismissRequest = { showSortPopup.value = false },
+                            content = {
+                                ListPopupColumn {
+                                    val sortOptions = listOf(
+                                        RepoSort.UPDATED to R.string.module_repos_sort_updated,
+                                        RepoSort.NAME to R.string.module_repos_sort_name,
+                                        RepoSort.STARS to R.string.module_repos_sort_stars,
+                                    )
+                                    sortOptions.forEachIndexed { index, (order, resId) ->
+                                        DropdownImpl(
+                                            text = stringResource(resId),
+                                            optionSize = sortOptions.size,
+                                            isSelected = state.sortOrder == order,
+                                            onSelectedIndexChange = {
+                                                actions.onSetSortOrder(order)
+                                                showSortPopup.value = false
+                                            },
+                                            index = index,
                                         )
-                                        sortOptions.forEachIndexed { index, (order, resId) ->
-                                            DropdownImpl(
-                                                text = stringResource(resId),
-                                                optionSize = sortOptions.size,
-                                                isSelected = state.sortOrder == order,
-                                                onSelectedIndexChange = {
-                                                    actions.onSetSortOrder(order)
-                                                    showSortPopup.value = false
-                                                },
-                                                index = index,
-                                            )
-                                        }
                                     }
-                                })
-                            IconButton(
-                                onClick = { showSortPopup.value = true },
-                                holdDownState = showSortPopup.value
-                            ) {
-                                Icon(
-                                    imageVector = MiuixIcons.Symbol.Sort1.toImageVector(),
-                                    tint = colorScheme.onSurface,
-                                    contentDescription = stringResource(R.string.menu_sort),
-                                )
-                            }
-                        },
-                        navigationIcon = {
-                            GlassIconButton(
-                                onClick = actions.onBack
-                            ) {
-                                val layoutDirection = LocalLayoutDirection.current
-                                Icon(
-                                    modifier = Modifier.graphicsLayer {
-                                        if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                                    },
-                                    imageVector = MiuixIcons.Symbol.Back.toImageVector(),
-                                    contentDescription = null,
-                                    tint = colorScheme.onSurface
-                                )
-                            }
-                        },
-                        scrollBehavior = scrollBehavior, bottomContent = {
-                            Box(
-                                modifier = Modifier
-                                    .alpha(if (searchStatus.isCollapsed()) 1f else 0f)
-                                    .onGloballyPositioned { coordinates ->
-                                        with(density) {
-                                            val newOffsetY = coordinates.positionInWindow().y.toDp()
-                                            if (searchStatus.offsetY != newOffsetY) {
-                                                actions.onSearchStatusChange(searchStatus.copy(offsetY = newOffsetY))
-                                            }
-                                        }
-                                    }
-                                    .then(
-                                        if (searchStatus.isCollapsed()) {
-                                            Modifier.pointerInput(Unit) {
-                                                detectTapGestures {
-                                                    actions.onSearchStatusChange(searchStatus.copy(current = SearchStatus.Status.EXPANDING))
-                                                }
-                                            }
-                                        } else Modifier,
-                                    ),
-                            ) {
-                                SearchBarFake(searchStatus.label, dynamicTopPadding)
-                            }
+                                }
+                            })
+                        IconButton(
+                            onClick = { showSortPopup.value = true },
+                            holdDownState = showSortPopup.value
+                        ) {
+                            Icon(
+                                imageVector = MiuixIcons.Symbol.Sort1.toImageVector(),
+                                tint = colorScheme.onSurface,
+                                contentDescription = stringResource(R.string.menu_sort),
+                            )
                         }
-                    )
-                }
+                    },
+                    navigationIcon = {
+                        GlassIconButton(
+                            onClick = actions.onBack
+                        ) {
+                            val layoutDirection = LocalLayoutDirection.current
+                            Icon(
+                                modifier = Modifier.graphicsLayer {
+                                    if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
+                                },
+                                imageVector = MiuixIcons.Symbol.Back.toImageVector(),
+                                contentDescription = null,
+                                tint = colorScheme.onSurface
+                            )
+                        }
+                    },
+                    scrollBehavior = scrollBehavior, bottomContent = {
+                        Box(
+                            modifier = Modifier
+                                .alpha(if (searchStatus.isCollapsed()) 1f else 0f)
+                                .onGloballyPositioned { coordinates ->
+                                    with(density) {
+                                        val newOffsetY = coordinates.positionInWindow().y.toDp()
+                                        if (searchStatus.offsetY != newOffsetY) {
+                                            actions.onSearchStatusChange(searchStatus.copy(offsetY = newOffsetY))
+                                        }
+                                    }
+                                }
+                                .then(
+                                    if (searchStatus.isCollapsed()) {
+                                        Modifier.pointerInput(Unit) {
+                                            detectTapGestures {
+                                                actions.onSearchStatusChange(searchStatus.copy(current = SearchStatus.Status.EXPANDING))
+                                            }
+                                        }
+                                    } else Modifier,
+                                ),
+                        ) {
+                            SearchBarFake(searchStatus.label, dynamicTopPadding)
+                        }
+                    }
+                )
             }
         },
         popupHost = {

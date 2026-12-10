@@ -50,6 +50,7 @@ fun TopAppBar(
     actions: @Composable RowScope.() -> Unit = {},
     scrollBehavior: ScrollBehavior? = null,
     defaultWindowInsetsPadding: Boolean = true,
+    contentModifier: Modifier = Modifier,
     titlePadding: Dp = TopAppBarDefaults.TitlePadding,
     navigationIconPadding: Dp = TopAppBarDefaults.NavigationIconPadding,
     actionIconPadding: Dp = TopAppBarDefaults.ActionIconPadding,
@@ -58,6 +59,7 @@ fun TopAppBar(
     GlassTopBar(
         title = title,
         modifier = modifier,
+        contentModifier = contentModifier,
         // A split pane keeps a pinned bar: there is no room for a collapsing large title.
         expandable = !shouldShowSplitPane(),
         largeTitle = largeTitle,
@@ -86,6 +88,7 @@ fun SmallTopAppBar(
     actions: @Composable RowScope.() -> Unit = {},
     scrollBehavior: ScrollBehavior? = null,
     defaultWindowInsetsPadding: Boolean = true,
+    contentModifier: Modifier = Modifier,
     titlePadding: Dp = TopAppBarDefaults.TitlePadding,
     navigationIconPadding: Dp = TopAppBarDefaults.NavigationIconPadding,
     actionIconPadding: Dp = TopAppBarDefaults.ActionIconPadding,
@@ -94,6 +97,7 @@ fun SmallTopAppBar(
     GlassTopBar(
         title = title,
         modifier = modifier,
+        contentModifier = contentModifier,
         expandable = false,
         largeTitle = title,
         subtitle = subtitle,
@@ -109,6 +113,7 @@ fun SmallTopAppBar(
 private fun GlassTopBar(
     title: String,
     modifier: Modifier,
+    contentModifier: Modifier,
     expandable: Boolean,
     largeTitle: String,
     subtitle: String,
@@ -124,12 +129,14 @@ private fun GlassTopBar(
     val pageBackdrop = LocalMiuixTopBarBackdrop.current
     val glassBackdrop = rememberBackdropWithAppBackground(pageBackdrop)
     // The bar spans the whole window, status bar included: its content carries the insets, which
-    // is what lets the glass sit under the status bar like the upstream bars do.
+    // is what lets the glass sit under the status bar like the upstream bars do. Anything the page
+    // passes in — the search transition, for instance — wraps the padded content, so it animates
+    // the whole header the same way the upstream bars do.
     val contentInsets = miuixSafeInsets().only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
     GlassTopAppBar(
         title = title,
         modifier = modifier,
-        contentModifier = Modifier.windowInsetsPadding(contentInsets),
+        contentModifier = contentModifier.then(Modifier.windowInsetsPadding(contentInsets)),
         expandable = expandable,
         // The band belongs to the upstream bar: it fades in with the scroll instead of following
         // the page's own frost switch.

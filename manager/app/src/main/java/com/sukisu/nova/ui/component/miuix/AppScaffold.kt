@@ -1,7 +1,5 @@
 package com.sukisu.nova.ui.component.miuix
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -12,7 +10,6 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import com.sukisu.nova.ui.theme.LocalBackgroundImagePath
 import top.yukonga.miuix.kmp.basic.FabPosition
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -32,8 +29,10 @@ import top.yukonga.miuix.kmp.utils.MiuixPopupUtils.Companion.MiuixPopupHost
 @Composable
 fun AppScaffold(
     modifier: Modifier = Modifier,
+    // The bar frosts itself, so nothing is painted behind it here: an extra scrim would hide the
+    // page and the wallpaper the glass samples. The glass bar also owns its own show/hide motion,
+    // so the slot is a plain hole that keeps its height.
     topBar: @Composable () -> Unit = {},
-    topBarVisible: Boolean = true,
     bottomBar: @Composable () -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
     floatingActionButtonPosition: FabPosition = FabPosition.End,
@@ -50,31 +49,11 @@ fun AppScaffold(
         LocalBackgroundImagePath.current.isNotEmpty() -> Color.Transparent
         else -> MiuixTheme.colorScheme.surface
     }
-    // Fade rather than snap: the search pager's scrim takes a moment to cover the page, and
-    // reading the animation only in the graphics layer keeps this from recomposing the bar.
-    val topBarAlpha = animateFloatAsState(
-        targetValue = if (topBarVisible) 1f else 0f,
-        animationSpec = tween(durationMillis = 150),
-        label = "AppScaffoldTopBarAlpha",
-    )
+    // The bar paints itself (glass), so the slot is just a full width hole above the content.
     Scaffold(
         modifier = modifier,
         topBar = {
-            // A full-screen search pager draws its own translucent scrim over the page. Leaving
-            // the bar painted underneath makes its glass band show through as a dark rectangle
-            // around the search field, so the caller can fade the bar out. The graphics layer
-            // keeps the slot's height, so the content behind the scrim does not jump while the
-            // header is hidden.
-            //
-            // The bar is the glass app bar and frosts itself, so nothing is painted behind it
-            // here: an extra scrim would hide the page and the wallpaper the glass samples.
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .graphicsLayer {
-                        alpha = topBarAlpha.value
-                    }
-            ) {
+            Box(modifier = Modifier.fillMaxWidth()) {
                 topBar()
             }
         },

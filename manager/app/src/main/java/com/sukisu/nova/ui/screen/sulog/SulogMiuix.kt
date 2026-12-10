@@ -178,107 +178,108 @@ fun SulogScreenMiuix(
     )
 
     AppScaffold(
-        // The expanded search pager already paints its own scrim; hiding the bar keeps its
-        // surface and blur band from showing through the scrim as a dark rectangle.
-        topBarVisible = searchStatus.isCollapsed(),
         topBar = {
             BlurredBar(backdrop) {
-                searchStatus.TopAppBarAnim {
-                    TopAppBar(
-                        color = barColor,
-                        title = customText(CustomTextKey.PAGE_SULOG),
-                        navigationIcon = {
-                            GlassIconButton(
-                                onClick = actions.onBack,
-                            ) {
-                                val layoutDirection = LocalLayoutDirection.current
-                                Icon(
-                                    modifier = Modifier.graphicsLayer {
-                                        if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                                    },
-                                    imageVector = MiuixIcons.Symbol.Back.toImageVector(),
-                                    contentDescription = null,
-                                    tint = colorScheme.onSurface,
-                                )
-                            }
-                        },
-                        actions = {
-                            GlassIconButton(
-                                modifier = Modifier.padding(end = 8.dp),
-                                onClick = actions.onCleanFile,
-                            ) {
-                                Icon(
-                                    imageVector = MiuixIcons.Symbol.Delete.toImageVector(),
-                                    tint = colorScheme.onSurface,
-                                    contentDescription = stringResource(R.string.sulog_clean_title),
-                                )
-                            }
+                TopAppBar(
+                    // The glass bar runs the library's search transition itself (shrink, blur,
+                    // fade) instead of the slot fading out underneath it.
+                    contentModifier = Modifier.glassSearchBarTransition(
+                        expanded = searchStatus.shouldExpand(),
+                        blurEnabled = enableBlur,
+                    ) { 1f },
+                    color = barColor,
+                    title = customText(CustomTextKey.PAGE_SULOG),
+                    navigationIcon = {
+                        GlassIconButton(
+                            onClick = actions.onBack,
+                        ) {
+                            val layoutDirection = LocalLayoutDirection.current
+                            Icon(
+                                modifier = Modifier.graphicsLayer {
+                                    if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
+                                },
+                                imageVector = MiuixIcons.Symbol.Back.toImageVector(),
+                                contentDescription = null,
+                                tint = colorScheme.onSurface,
+                            )
+                        }
+                    },
+                    actions = {
+                        GlassIconButton(
+                            modifier = Modifier.padding(end = 8.dp),
+                            onClick = actions.onCleanFile,
+                        ) {
+                            Icon(
+                                imageVector = MiuixIcons.Symbol.Delete.toImageVector(),
+                                tint = colorScheme.onSurface,
+                                contentDescription = stringResource(R.string.sulog_clean_title),
+                            )
+                        }
 
-                            Box {
-                                val showFilterPopup = remember { mutableStateOf(false) }
-                                OverlayListPopup(
-                                    show = showFilterPopup.value,
-                                    popupPositionProvider = ListPopupDefaults.MenuPositionProvider,
-                                    alignment = PopupPositionProvider.Align.TopEnd,
-                                    onDismissRequest = {
-                                        showFilterPopup.value = false
-                                    },
-                                    content = {
-                                        ListPopupColumn {
-                                            SulogEventFilter.entries.forEachIndexed { index, filter ->
-                                                DropdownImpl(
-                                                    text = sulogFilterLabel(filter),
-                                                    isSelected = filter in state.selectedFilters,
-                                                    optionSize = SulogEventFilter.entries.size,
-                                                    onSelectedIndexChange = {
-                                                        actions.onToggleFilter(filter)
-                                                    },
-                                                    index = index,
-                                                )
-                                            }
-                                        }
-                                    },
-                                )
-                                IconButton(
-                                    onClick = { showFilterPopup.value = true },
-                                    holdDownState = showFilterPopup.value,
-                                ) {
-                                    Icon(
-                                        imageVector = MiuixIcons.Symbol.Filter.toImageVector(),
-                                        tint = colorScheme.onSurface,
-                                        contentDescription = stringResource(R.string.sulog_filter_title),
-                                    )
-                                }
-                            }
-                        },
-                        scrollBehavior = scrollBehavior,
-                        bottomContent = {
-                            Box(
-                                modifier = Modifier
-                                    .alpha(if (searchStatus.isCollapsed()) 1f else 0f)
-                                    .onGloballyPositioned { coordinates ->
-                                        with(density) {
-                                            val newOffsetY = coordinates.positionInWindow().y.toDp()
-                                            if (searchStatus.offsetY != newOffsetY) {
-                                                onSearchStatusChange(searchStatus.copy(offsetY = newOffsetY))
-                                            }
+                        Box {
+                            val showFilterPopup = remember { mutableStateOf(false) }
+                            OverlayListPopup(
+                                show = showFilterPopup.value,
+                                popupPositionProvider = ListPopupDefaults.MenuPositionProvider,
+                                alignment = PopupPositionProvider.Align.TopEnd,
+                                onDismissRequest = {
+                                    showFilterPopup.value = false
+                                },
+                                content = {
+                                    ListPopupColumn {
+                                        SulogEventFilter.entries.forEachIndexed { index, filter ->
+                                            DropdownImpl(
+                                                text = sulogFilterLabel(filter),
+                                                isSelected = filter in state.selectedFilters,
+                                                optionSize = SulogEventFilter.entries.size,
+                                                onSelectedIndexChange = {
+                                                    actions.onToggleFilter(filter)
+                                                },
+                                                index = index,
+                                            )
                                         }
                                     }
-                                    .then(
-                                        if (searchStatus.isCollapsed()) {
-                                            Modifier.pointerInput(Unit) {
-                                                detectTapGestures {
-                                                    onSearchStatusChange(searchStatus.copy(current = SearchStatus.Status.EXPANDING))
-                                                }
-                                            }
-                                        } else Modifier,
-                                    ),
+                                },
+                            )
+                            IconButton(
+                                onClick = { showFilterPopup.value = true },
+                                holdDownState = showFilterPopup.value,
                             ) {
-                                SearchBarFake(searchStatus.label, dynamicTopPadding)
+                                Icon(
+                                    imageVector = MiuixIcons.Symbol.Filter.toImageVector(),
+                                    tint = colorScheme.onSurface,
+                                    contentDescription = stringResource(R.string.sulog_filter_title),
+                                )
                             }
                         }
-                    )
-                }
+                    },
+                    scrollBehavior = scrollBehavior,
+                    bottomContent = {
+                        Box(
+                            modifier = Modifier
+                                .alpha(if (searchStatus.isCollapsed()) 1f else 0f)
+                                .onGloballyPositioned { coordinates ->
+                                    with(density) {
+                                        val newOffsetY = coordinates.positionInWindow().y.toDp()
+                                        if (searchStatus.offsetY != newOffsetY) {
+                                            onSearchStatusChange(searchStatus.copy(offsetY = newOffsetY))
+                                        }
+                                    }
+                                }
+                                .then(
+                                    if (searchStatus.isCollapsed()) {
+                                        Modifier.pointerInput(Unit) {
+                                            detectTapGestures {
+                                                onSearchStatusChange(searchStatus.copy(current = SearchStatus.Status.EXPANDING))
+                                            }
+                                        }
+                                    } else Modifier,
+                                ),
+                        ) {
+                            SearchBarFake(searchStatus.label, dynamicTopPadding)
+                        }
+                    }
+                )
             }
         },
         popupHost = {
