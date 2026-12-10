@@ -146,9 +146,11 @@ purpose, and a step that needs a long fetch from it is asking for trouble:
   to it — but a job cannot reach `github.com`, so a new revision only works
   once the mirrors are refreshed and the image carries them. Until then every
   Rust job fails with `revision ... not found` / `target OID for the reference
-  doesn't exist on the repository`. Patching `/opt/git-mirrors` in the current
-  image with a `docker cp` + `docker commit` is enough; a full
-  `build-image.sh` rebuild is not required.
+  doesn't exist on the repository`. `scripts/host/patch-git-mirrors.sh` copies a
+  refreshed mirror directory into the images in place (`docker cp` plus
+  `docker commit`, same tag), on every runner host — the images are per host,
+  so one patched host does not fix the other. A full `build-image.sh` rebuild
+  is only needed when the Dockerfile changes.
 - **Gradle** — `gradle-wrapper.properties` would download its distribution from
   `github.com`. The image ships Gradle 9.7.1 and the workflows call `gradle`
   instead of `./gradlew`.
