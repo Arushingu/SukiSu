@@ -2,7 +2,8 @@ package com.sukisu.nova.ui.component.bottombar
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -25,12 +26,17 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
@@ -44,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BadgedBox
 import top.yukonga.miuix.kmp.basic.Text
@@ -56,6 +63,7 @@ import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -86,6 +94,9 @@ data class GlassDockItem(
  *
  * The bar fills the width it is given and only owns the bottom inset; the caller keeps the
  * horizontal margin and the maximum width, so the dock and the page share one geometry.
+ *
+ * [visible] hides the bar the way the library does: the whole capsule shrinks, fades and blurs
+ * away as one piece, and comes back after a short delay instead of popping in.
  */
 @Composable
 fun GlassDockMiuix(
@@ -94,11 +105,13 @@ fun GlassDockMiuix(
     onSelect: (Int) -> Unit,
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
+    visible: Boolean = true,
 ) {
     if (items.isEmpty()) return
     val index = selectedIndex.coerceIn(0, items.lastIndex)
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
+    val scope = rememberCoroutineScope()
     val surfaceContainer = MiuixTheme.colorScheme.surfaceContainer
     val selectedColor = MiuixTheme.colorScheme.primary
     val unselectedColor = MiuixTheme.colorScheme.onBackground
@@ -113,6 +126,8 @@ fun GlassDockMiuix(
 
     var barWidthPx by remember { mutableIntStateOf(0) }
     var pressedIndex by remember { mutableIntStateOf(-1) }
+    var dragging by remember { mutableStateOf(false) }
+    var settleGeneration by remember { mutableIntStateOf(0) }
     val left = remember { Animatable(0f) }
     val right = remember { Animatable(0f) }
 
@@ -122,16 +137,42 @@ fun GlassDockMiuix(
         0f
     }
 
-    LaunchedEffect(index, slotWidth, overhang) {
-        if (slotWidth <= 0f) return@LaunchedEffect
+    // Show/hide: one transform over the whole capsule, so the bar leaves and returns as a unit.
+    val showScale = remember { Animatable(if (visible) 1f else GlassMotion.NAV_HIDE_SCALE) }
+    var interactionEnabled by remember { mutableStateOf(visible) }
+    LaunchedEffect(visible) {
+        if (visible) {
+            interactionEnabled = true
+            delay(GlassMotion.NAV_SHOW_DELAY_MS)
+            showScale.animateTo(1f, GlassMotion.navShowHide())
+        } else {
+            showScale.animateTo(GlassMotion.NAV_HIDE_SCALE, GlassMotion.navShowHide())
+            interactionEnabled = false
+        }
+    }
+
+    fun animateIndicator(
+        newLeft: Float,
+        newRight: Float,
+        leftSpring: SpringSpec<Float> = GlassMotion.edgeSpring(newLeft <= left.value),
+        rightSpring: SpringSpec<Float> = GlassMotion.edgeSpring(newLeft > left.value),
+    ) {
+        if (left.targetValue == newLeft && right.targetValue == newRight) return
+        // Shared springs keep their velocity when the target changes mid-drag.
+        scope.launch { left.animateTo(newLeft, leftSpring) }
+        scope.launch { right.animateTo(newRight, rightSpring) }
+    }
+
+    // Settle on the selected destination once the bar has a width, and again after a drag ends.
+    LaunchedEffect(index, settleGeneration, items.size, contentInset, overhang, barWidthPx) {
+        if (dragging || slotWidth <= 0f) return@LaunchedEffect
         val targetLeft = contentInset - overhang + index * slotWidth
         val targetRight = contentInset + overhang + (index + 1) * slotWidth
         if (right.value <= left.value) {
             left.snapTo(targetLeft)
             right.snapTo(targetRight)
         } else {
-            launch { left.animateTo(targetLeft, spring(dampingRatio = 0.85f, stiffness = 700f)) }
-            launch { right.animateTo(targetRight, spring(dampingRatio = 0.85f, stiffness = 700f)) }
+            animateIndicator(targetLeft, targetRight)
         }
     }
 
@@ -153,6 +194,20 @@ fun GlassDockMiuix(
             .fillMaxWidth()
             .padding(bottom = bottomPadding)
             .heightIn(min = height)
+            .graphicsLayer {
+                val show = showScale.value
+                val visibility = ((show - GlassMotion.NAV_HIDE_SCALE) /
+                    (1f - GlassMotion.NAV_HIDE_SCALE)).coerceIn(0f, 1f)
+                scaleX = show
+                scaleY = show
+                alpha = visibility
+                val blurPx = ((1f - visibility) * GlassMotion.NAV_HIDE_BLUR_DP).dp.toPx()
+                renderEffect = if (blurPx > 0.5f) {
+                    BlurEffect(blurPx, blurPx, TileMode.Decal)
+                } else {
+                    null
+                }
+            }
             .glassPanel(
                 backdrop = backdrop,
                 shape = shape,
@@ -170,59 +225,122 @@ fun GlassDockMiuix(
                 },
             )
             .onSizeChanged { barWidthPx = it.width }
-            .pointerInput(items.size, contentInset, slotWidth, layoutDirection) {
-                if (slotWidth <= 0f) return@pointerInput
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
+            .then(
+                if (interactionEnabled) {
+                    Modifier.pointerInput(
+                        items.size,
+                        contentInset,
+                        slotWidth,
+                        overhang,
+                        layoutDirection,
+                    ) {
+                        if (slotWidth <= 0f) return@pointerInput
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val selectionWidth = size.width.toFloat()
+                            val travelStart = contentInset - overhang
+                            if (selectionWidth <= contentInset * 2f) return@awaitEachGesture
+                            val chipWidth = slotWidth + overhang * 2f
+                            val maxLeft = (selectionWidth - chipWidth).coerceAtLeast(travelStart)
 
-                    fun indexAt(x: Float): Int {
-                        val logical = if (layoutDirection == LayoutDirection.Rtl) size.width - x else x
-                        return ((logical - contentInset) / slotWidth)
-                            .toInt()
-                            .coerceIn(0, items.lastIndex)
-                    }
+                            fun logical(x: Float) =
+                                if (layoutDirection == LayoutDirection.Rtl) selectionWidth - x else x
 
-                    var current = indexAt(down.position.x)
-                    pressedIndex = current
-                    try {
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (change.isConsumed) break
-                            if (!change.pressed) {
-                                if (change.changedToUp()) {
+                            fun indexAt(x: Float): Int =
+                                ((logical(x) - contentInset) / slotWidth)
+                                    .toInt()
+                                    .coerceIn(0, items.lastIndex)
+
+                            val downX = logical(down.position.x)
+                            var selectionX = downX
+                            var current = indexAt(down.position.x)
+                            pressedIndex = current
+                            dragging = true
+                            val pressedLeft = travelStart + current * slotWidth
+                            animateIndicator(
+                                pressedLeft,
+                                pressedLeft + chipWidth,
+                                GlassMotion.edgeSpring(true),
+                                GlassMotion.edgeSpring(false),
+                            )
+                            var grabOffset = Float.NaN
+                            try {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (change.isConsumed) break
+                                    if (!change.pressed) {
+                                        if (change.changedToUp()) {
+                                            change.consume()
+                                            onSelectState(current)
+                                        }
+                                        break
+                                    }
+                                    val pointerDelta = change.position.x - change.previousPosition.x
+                                    val delta = if (layoutDirection == LayoutDirection.Rtl) {
+                                        -pointerDelta
+                                    } else {
+                                        pointerDelta
+                                    }
+                                    selectionX += delta
+                                    if (grabOffset.isNaN()) {
+                                        if (abs(selectionX - downX) < viewConfiguration.touchSlop) {
+                                            pressedIndex = indexAt(change.position.x)
+                                            continue
+                                        }
+                                        // Follow the finger, not the unfinished animation.
+                                        grabOffset = downX - pressedLeft
+                                    }
+                                    val x = logical(change.position.x)
+                                    val chipLeft = (x - grabOffset).coerceIn(travelStart, maxLeft)
+                                    val next = indexAt(change.position.x)
+                                    val target = dockDragTarget(
+                                        left = chipLeft,
+                                        width = chipWidth,
+                                        minLeft = travelStart,
+                                        maxRight = selectionWidth,
+                                        delta = delta,
+                                        changedItem = next != current,
+                                    )
+                                    animateIndicator(
+                                        target.left,
+                                        target.right,
+                                        target.leftSpring,
+                                        target.rightSpring,
+                                    )
+                                    current = next
+                                    pressedIndex = next
                                     change.consume()
-                                    onSelectState(current)
                                 }
-                                break
+                            } finally {
+                                pressedIndex = -1
+                                dragging = false
+                                settleGeneration++
                             }
-                            val next = indexAt(change.position.x)
-                            if (next != current) {
-                                current = next
-                                pressedIndex = next
-                            }
-                            change.consume()
                         }
-                    } finally {
-                        pressedIndex = -1
                     }
-                }
-            },
+                } else {
+                    Modifier
+                },
+            ),
         contentAlignment = Alignment.Center,
     ) {
-        // The indicator is measured per frame from the two animated edges, so the capsule slides
-        // and is never drawn outside the bar.
+        // The indicator is measured per frame from the two animated edges and clamped to the bar,
+        // so it slides, stretches and squeezes without leaving the capsule.
         Box(
             modifier = Modifier
                 .padding(vertical = GlassNavigationBarDefaults.IndicatorPaddingVertical)
                 .layout { measurable, constraints ->
-                    val start = left.value.roundToInt().coerceIn(0, constraints.maxWidth)
-                    val end = right.value.roundToInt().coerceIn(start, constraints.maxWidth)
+                    val bounds = dockIndicatorBounds(
+                        left = left.value,
+                        right = right.value,
+                        containerWidth = constraints.maxWidth.toFloat(),
+                        inset = contentInset - overhang,
+                    )
+                    val start = bounds.first.roundToInt()
+                    val width = (bounds.second.roundToInt() - start).coerceAtLeast(0)
                     val placeable = measurable.measure(
-                        constraints.copy(
-                            minWidth = end - start,
-                            maxWidth = end - start,
-                        ),
+                        constraints.copy(minWidth = width, maxWidth = width),
                     )
                     layout(constraints.maxWidth, placeable.height) {
                         placeable.placeRelative(IntOffset(start, 0))
@@ -246,12 +364,23 @@ fun GlassDockMiuix(
                     animationSpec = GlassMotion.navContent(),
                     label = "dockTint",
                 )
+                val pressAlpha by animateFloatAsState(
+                    targetValue = if (pressedIndex == position) {
+                        GlassNavigationBarDefaults.PressedAlpha
+                    } else {
+                        1f
+                    },
+                    animationSpec = GlassMotion.navContentFloat(),
+                    label = "dockPress",
+                )
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = height)
+                        .graphicsLayer { alpha = pressAlpha }
                         .selectable(
                             selected = selected,
+                            enabled = interactionEnabled,
                             role = Role.Tab,
                             onClick = { onSelectState(position) },
                         )
@@ -290,4 +419,60 @@ fun GlassDockMiuix(
             }
         }
     }
+}
+
+/** Raw indicator edges a drag asks for, before they are clamped to the bar. */
+private class DockDragTarget(
+    val left: Float,
+    val right: Float,
+    val leftSpring: SpringSpec<Float>,
+    val rightSpring: SpringSpec<Float>,
+)
+
+/**
+ * Turns the finger position into the two indicator edges.
+ *
+ * While the finger stays on one destination the trailing edge trails behind by a capped distance,
+ * which is what stretches the capsule during a drag; crossing into another destination drops the
+ * stretch and springs both edges onto the new slot.
+ */
+private fun dockDragTarget(
+    left: Float,
+    width: Float,
+    minLeft: Float,
+    maxRight: Float,
+    delta: Float,
+    changedItem: Boolean,
+): DockDragTarget {
+    val start = left.coerceIn(minLeft, (maxRight - width).coerceAtLeast(minLeft))
+    val end = start + width
+    // The trail cap is deliberately not density scaled, like the library.
+    val trail = if (changedItem) 0f else (abs(delta) * 4f).coerceAtMost(60f)
+    return DockDragTarget(
+        left = if (delta > 0f && end < maxRight) start - trail else start,
+        right = if (delta < 0f && start > minLeft) end + trail else end,
+        leftSpring = if (changedItem) {
+            GlassMotion.edgeSpring(delta < 0f)
+        } else {
+            GlassMotion.navDragFollow()
+        },
+        rightSpring = if (changedItem) {
+            GlassMotion.edgeSpring(delta > 0f)
+        } else {
+            GlassMotion.navDragFollow()
+        },
+    )
+}
+
+/** Clamps rendered edges to the bar so the capsule never draws outside it. */
+private fun dockIndicatorBounds(
+    left: Float,
+    right: Float,
+    containerWidth: Float,
+    inset: Float,
+): Pair<Float, Float> {
+    val min = inset.coerceIn(0f, containerWidth.coerceAtLeast(0f) / 2f)
+    val max = (containerWidth - inset.coerceAtLeast(0f)).coerceAtLeast(min)
+    val start = left.coerceIn(min, max)
+    return start to right.coerceIn(start, max)
 }
