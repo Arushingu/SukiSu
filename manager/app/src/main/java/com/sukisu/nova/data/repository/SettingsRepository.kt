@@ -50,7 +50,6 @@ interface SettingsRepository {
     var homeCardSectionExpanded: Boolean
     var colorsSectionExpanded: Boolean
     var bottomBarSectionExpanded: Boolean
-    var topBarSectionExpanded: Boolean
     var interactionSectionExpanded: Boolean
     var detailsSectionExpanded: Boolean
     var customHomeTitle: String
@@ -132,10 +131,6 @@ interface SettingsRepository {
     var enableProgressiveBlur: Boolean
     var enableFloatingBottomBar: Boolean
     var enableFloatingBottomBarBlur: Boolean
-    /** [com.sukisu.nova.ui.theme.TopBarStyle] value: standard, floating or floating glass. */
-    var topBarStyle: Int
-    /** Fade the floating top bar control backgrounds in while the page scrolls. */
-    var topBarPillFade: Boolean
     var enableNavigationBadge: Boolean
     var navigationRailExpanded: Boolean
     var pageScale: Float

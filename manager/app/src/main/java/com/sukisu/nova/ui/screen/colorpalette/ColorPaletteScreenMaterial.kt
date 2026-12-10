@@ -56,7 +56,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ChromeReaderMode
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.automirrored.rounded.MenuOpen
 import androidx.compose.material.icons.filled.Brightness1
@@ -1637,48 +1636,6 @@ fun ColorPaletteScreenMaterial(
             }
             }
 
-            if (selectedCategory == ThemeSettingsCategory.TOP_BAR) {
-            item {
-                SegmentedColumn(modifier = Modifier.padding(horizontal = 16.dp)) {
-                    item {
-                        SegmentedCategoryHeader(
-                            title = stringResource(selectedCategory.titleRes),
-                            summary = stringResource(selectedCategory.summaryRes),
-                            icon = Icons.AutoMirrored.Rounded.ChromeReaderMode,
-                            expanded = state.topBarSectionExpanded,
-                            onClick = {
-                                actions.onSetTopBarSectionExpanded(
-                                    !state.topBarSectionExpanded,
-                                )
-                            },
-                        )
-                    }
-                    item(visible = true) {
-                        SegmentedDropdownItem(
-                            icon = Icons.AutoMirrored.Rounded.ChromeReaderMode,
-                            title = stringResource(R.string.settings_top_bar_style),
-                            summary = stringResource(R.string.settings_top_bar_style_summary),
-                            items = listOf(
-                                stringResource(R.string.settings_top_bar_style_standard),
-                                stringResource(R.string.settings_top_bar_style_floating),
-                                stringResource(R.string.settings_top_bar_style_floating_glass),
-                            ),
-                            selectedIndex = state.topBarStyle.coerceIn(0, 2),
-                            onItemSelected = actions.onSetTopBarStyle,
-                        )
-                    }
-                    item(visible = true) {
-                        SegmentedSwitchItem(
-                            icon = Icons.Rounded.Opacity,
-                            title = stringResource(R.string.settings_top_bar_pill_fade),
-                            summary = stringResource(R.string.settings_top_bar_pill_fade_summary),
-                            checked = state.topBarPillFade,
-                            onCheckedChange = actions.onSetTopBarPillFade,
-                        )
-                    }
-                }
-            }
-            }
 
             if (selectedCategory == ThemeSettingsCategory.BOTTOM_BAR) {
             item {

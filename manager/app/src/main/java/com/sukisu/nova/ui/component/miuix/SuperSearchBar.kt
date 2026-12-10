@@ -15,7 +15,6 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -68,12 +67,9 @@ import androidx.compose.ui.zIndex
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
-import com.sukisu.nova.ui.component.FloatingTopBarPill
 import com.sukisu.nova.ui.component.SearchStatus
-import com.sukisu.nova.ui.component.floatingTopBarPillColor
 import com.sukisu.nova.ui.theme.LocalBackgroundImagePath
 import com.sukisu.nova.ui.theme.LocalCardBackgroundAlpha
-import com.sukisu.nova.ui.theme.LocalTopBarStyle
 import com.sukisu.nova.ui.theme.backgroundAwareColor
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.basic.Icon
@@ -253,8 +249,6 @@ fun SearchBar(
 ) {
     val focusRequester = remember { FocusRequester() }
     var textFieldValue by remember { mutableStateOf(TextFieldValue(searchStatus.searchText)) }
-    val floating = LocalTopBarStyle.current.isFloating
-    val glass = LocalTopBarStyle.current.isGlass
 
     LaunchedEffect(searchStatus.searchText) {
         if (textFieldValue.text != searchStatus.searchText) {
@@ -282,25 +276,8 @@ fun SearchBar(
             .padding(top = searchBarTopPadding, bottom = 6.dp)
             .heightIn(min = 45.dp)
             .background(
-                color = if (floating) {
-                    floatingTopBarPillColor(colorScheme.surfaceContainerHigh)
-                } else {
-                    backgroundAwareColor(colorScheme.surfaceContainerHigh)
-                },
+                color = backgroundAwareColor(colorScheme.surfaceContainerHigh),
                 shape = CircleShape,
-            )
-            .then(
-                if (floating) {
-                    Modifier.border(
-                        width = 0.5.dp,
-                        color = colorScheme.outline.copy(
-                            alpha = if (glass) 0.7f else 0.35f,
-                        ),
-                        shape = CircleShape,
-                    )
-                } else {
-                    Modifier
-                }
             )
             .focusRequester(focusRequester),
         decorationBox = { innerTextField ->
@@ -356,54 +333,29 @@ fun SearchBarFake(
     label: String,
     searchBarTopPadding: Dp = 12.dp,
 ) {
-    val floating = LocalTopBarStyle.current.isFloating
-    val glass = LocalTopBarStyle.current.isGlass
     val outerModifier = Modifier
         .fillMaxWidth()
         .padding(horizontal = 12.dp)
         .padding(top = searchBarTopPadding, bottom = 6.dp)
-    val field: @Composable () -> Unit = {
-        InputField(
-            query = "",
-            onQueryChange = { },
-            label = label,
-            leadingIcon = {
-                Icon(
-                    imageVector = MiuixIcons.Symbol.Search.toImageVector(),
-                    contentDescription = "Clean",
-                    modifier = Modifier
-                        .size(44.dp)
-                        .padding(start = 16.dp, end = 8.dp),
-                    tint = colorScheme.onSurfaceContainerHigh,
-                )
-            },
-            modifier = if (floating) Modifier.fillMaxWidth() else outerModifier,
-            // The floating styles draw the capsule themselves (fill + hairline rim) so the field
-            // reads as glass over the bar's frosted band; the standard bar keeps following the
-            // wallpaper behind it.
-            color = if (floating) {
-                Color.Transparent
-            } else {
-                backgroundAwareColor(colorScheme.surfaceContainerHigh)
-            },
-            onSearch = { },
-            enabled = false,
-            expanded = false,
-            onExpandedChange = { }
-        )
-    }
-    if (floating) {
-        FloatingTopBarPill(
-            color = floatingTopBarPillColor(colorScheme.surfaceContainerHigh),
-            modifier = outerModifier,
-            shape = CircleShape,
-            borderColor = colorScheme.outline.copy(
-                alpha = if (glass) 0.7f else 0.35f,
-            ),
-        ) {
-            field()
-        }
-    } else {
-        field()
-    }
+    InputField(
+        query = "",
+        onQueryChange = { },
+        label = label,
+        leadingIcon = {
+            Icon(
+                imageVector = MiuixIcons.Symbol.Search.toImageVector(),
+                contentDescription = "Clean",
+                modifier = Modifier
+                    .size(44.dp)
+                    .padding(start = 16.dp, end = 8.dp),
+                tint = colorScheme.onSurfaceContainerHigh,
+            )
+        },
+        modifier = outerModifier,
+        color = backgroundAwareColor(colorScheme.surfaceContainerHigh),
+        onSearch = { },
+        enabled = false,
+        expanded = false,
+        onExpandedChange = { }
+    )
 }

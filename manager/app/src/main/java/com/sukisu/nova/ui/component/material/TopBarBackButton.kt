@@ -11,7 +11,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.sukisu.nova.ui.theme.LocalTopBarStyle
 
 @Composable
 fun TopBarBackButton(
@@ -19,19 +18,11 @@ fun TopBarBackButton(
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
 ) {
-    // A floating bar already paints one glass circle behind this button. Keeping the filled
-    // container would nest a second circle inside it, and the horizontal padding would stretch
-    // that outer circle into a capsule.
-    val floating = LocalTopBarStyle.current.isFloating
     IconButton(
-        modifier = if (floating) modifier else modifier.padding(horizontal = 10.dp),
+        modifier = modifier.padding(horizontal = 10.dp),
         onClick = onClick,
         colors = IconButtonDefaults.iconButtonColors(
-            containerColor = if (floating) {
-                Color.Transparent
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerHighest
-            },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         ),
     ) {

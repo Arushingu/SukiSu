@@ -57,7 +57,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.nav.gesture.WindowNavigationEventBridge
 import com.sukisu.nova.ui.theme.LocalBackgroundImagePath
-import com.sukisu.nova.ui.theme.LocalTopBarStyle
 import com.sukisu.nova.ui.theme.backgroundAwareColor
 
 @Composable
@@ -184,10 +183,10 @@ fun SearchAppBar(
     }
 
     val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
-    val floatingTopBar = LocalTopBarStyle.current.isFloating
     Surface(
-        color = if (floatingTopBar || hasCustomBackground) {
-            // Floating chrome has no full-width bar surface; only the search pill is painted.
+        color = if (hasCustomBackground) {
+            // The wallpaper is the page background, so the bar keeps no surface of its own and
+            // only the search pill is painted.
             Color.Transparent
         } else {
             MaterialTheme.colorScheme.surfaceContainer
@@ -220,16 +219,10 @@ fun SearchAppBar(
                 state = searchBarState,
                 inputField = inputField,
                 colors = SearchBarDefaults.colors(
-                    // Floating chrome sits on the blurred band, so the field is glass rather than
-                    // an opaque tonal block; the glass style sits lighter still. The standard bar
-                    // keeps the background-aware colour.
-                    containerColor = if (floatingTopBar) {
-                        MaterialTheme.colorScheme.surfaceContainerHighest.copy(
-                            alpha = if (LocalTopBarStyle.current.isGlass) 0.3f else 0.55f,
-                        )
-                    } else {
-                        backgroundAwareColor(MaterialTheme.colorScheme.surfaceContainerHighest)
-                    },
+                    // Follow the wallpaper when one is active, exactly like the cards behind it.
+                    containerColor = backgroundAwareColor(
+                        MaterialTheme.colorScheme.surfaceContainerHighest
+                    ),
                 ),
             )
         }

@@ -20,7 +20,6 @@ import com.sukisu.nova.ui.theme.LocalCardBackgroundAlpha
 import com.sukisu.nova.ui.theme.LocalDynamicWallpaperFrameBackdrop
 import com.sukisu.nova.ui.theme.LocalEnableProgressiveBlur
 import com.sukisu.nova.ui.theme.LocalTopBarBandProgress
-import com.sukisu.nova.ui.theme.LocalTopBarStyle
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.BlendColorEntry
@@ -42,19 +41,6 @@ val LocalPageBackdrop = compositionLocalOf<LayerBackdrop?> { null }
 
 /** Blur radius shared by the standard bar blur and its progressive variant. */
 const val BarBlurRadius: Float = 25f
-
-/**
- * Stronger radius for the floating styles: their chrome is translucent glass, so the frost has
- * to read clearly against the content scrolling underneath rather than fading into a surface
- * coloured band.
- */
-const val FloatingBarBlurRadius: Float = 38f
-
-/**
- * The glass style uses the same frost as floating but a clearer, softer band, so it keeps reading
- * as glass instead of collapsing into the plain floating treatment once blur is enabled.
- */
-const val GlassBarBlurRadius: Float = 46f
 
 /**
  * Solid-enough tint layered over the bar blur. Over a custom background the cards already use
@@ -167,31 +153,18 @@ fun BlurredBar(
             scrollBehavior?.state?.collapsedFraction?.let { it > 0.01f } ?: true
         }
     }
-    val topBarStyle = LocalTopBarStyle.current
-    val floating = topBarStyle.isFloating
-    // A floating bar has no page surface of its own, so it keeps sampling whatever scrolls under
-    // it even at rest. The frost itself follows the blur switches; choosing the glass style only
-    // changes the chrome (translucent pills and rim), never the blur mode.
-    val effectiveBlurActive = floating || (blurActive ?: (scrollBehavior == null || isScrolled))
+    // The band frosts while the page scrolls under the bar (or always, on pages without a
+    // collapsing bar), and the switches decide whether a frost is possible at all.
+    val effectiveBlurActive = blurActive ?: (scrollBehavior == null || isScrolled)
     val progressiveBlur = LocalEnableProgressiveBlur.current && isRuntimeShaderSupported()
     val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
     val cardAlpha = LocalCardBackgroundAlpha.current
     val surfaceColor = MiuixTheme.colorScheme.surface
     val blurBackdrop = rememberBackdropWithAppBackground(backdrop)
-    val baseTintAlpha = when {
-        floating && hasCustomBackground -> (cardAlpha * 0.6f).coerceIn(0.22f, 0.5f)
-        floating -> 0.16f
-        hasCustomBackground -> cardAlpha
-        else -> OpaqueBarTintAlpha
-    }
-    // Glass stays distinct from plain floating even with the same blur switches: it keeps a
-    // softer frost with much less tint, so the content reads through the band.
-    val tintAlpha = if (topBarStyle.isGlass) baseTintAlpha * 0.55f else baseTintAlpha
-    val blurRadius = when {
-        topBarStyle.isGlass -> GlassBarBlurRadius
-        floating -> FloatingBarBlurRadius
-        else -> BarBlurRadius
-    }
+    // Over a custom background the cards already use the shared card alpha, so the bar follows
+    // them; without one the tint has to be strong enough to keep the chrome readable while
+    // content scrolls underneath.
+    val tintAlpha = if (hasCustomBackground) cardAlpha else OpaqueBarTintAlpha
 
     val blurModifier = when {
         progressiveBlur && blurBackdrop != null -> {
@@ -202,7 +175,7 @@ fun BlurredBar(
                 gradient = progressiveGradient,
                 tint = surfaceColor,
                 tintAlpha = tintAlpha,
-                blurRadius = blurRadius,
+                blurRadius = BarBlurRadius,
             )
         }
         progressiveBlur -> {
@@ -213,23 +186,23 @@ fun BlurredBar(
         blurBackdrop != null && effectiveBlurActive -> Modifier.textureBlur(
             backdrop = blurBackdrop,
             shape = RectangleShape,
-            blurRadius = blurRadius,
+            blurRadius = BarBlurRadius,
             colors = BlurColors(
                 blendColors = listOf(
                     BlendColorEntry(color = surfaceColor.copy(tintAlpha)),
                 ),
             ),
         )
-        // A floating bar over a wallpaper keeps a soft scrim so the chrome stays readable even
-        // when blur is turned off entirely.
-        floating && hasCustomBackground -> Modifier.background(
+        // No band is drawn (blur switched off, or a wallpaper the shader cannot sample). Over a
+        // wallpaper the bar still needs a soft scrim, otherwise a transparent bar leaves the
+        // title and its controls sitting on a busy image.
+        hasCustomBackground -> Modifier.background(
             Brush.verticalGradient(
-                0f to surfaceColor.copy(alpha = 0.22f),
-                0.65f to surfaceColor.copy(alpha = 0.08f),
+                0f to surfaceColor.copy(alpha = 0.30f),
+                0.65f to surfaceColor.copy(alpha = 0.12f),
                 1f to surfaceColor.copy(alpha = 0f),
             )
         )
-        effectiveBlurActive && hasCustomBackground -> Modifier.background(surfaceColor.copy(alpha = cardAlpha))
         else -> Modifier
     }
 

@@ -97,11 +97,8 @@ class SettingsViewModel(
         homeCardSectionExpanded = repo.homeCardSectionExpanded,
         colorsSectionExpanded = repo.colorsSectionExpanded,
         bottomBarSectionExpanded = repo.bottomBarSectionExpanded,
-        topBarSectionExpanded = repo.topBarSectionExpanded,
         interactionSectionExpanded = repo.interactionSectionExpanded,
         detailsSectionExpanded = repo.detailsSectionExpanded,
-        topBarStyle = repo.topBarStyle,
-        topBarPillFade = repo.topBarPillFade,
         customHomeTitle = repo.customHomeTitle,
         customTexts = repo.customTexts,
         themeStoreBaseUrl = repo.themeStoreBaseUrl,
@@ -177,8 +174,6 @@ class SettingsViewModel(
             val enableProgressiveBlur = repo.enableProgressiveBlur
             val enableFloatingBottomBar = repo.enableFloatingBottomBar
             val enableFloatingBottomBarBlur = repo.enableFloatingBottomBarBlur
-            val topBarStyle = repo.topBarStyle
-            val topBarPillFade = repo.topBarPillFade
             val enableNavigationBadge = repo.enableNavigationBadge
             val pageScale = repo.pageScale
             val bottomBarIcons = repo.bottomBarIcons
@@ -270,7 +265,6 @@ class SettingsViewModel(
                     homeCardSectionExpanded = repo.homeCardSectionExpanded,
                     colorsSectionExpanded = repo.colorsSectionExpanded,
                     bottomBarSectionExpanded = repo.bottomBarSectionExpanded,
-                    topBarSectionExpanded = repo.topBarSectionExpanded,
                     interactionSectionExpanded = repo.interactionSectionExpanded,
                     detailsSectionExpanded = repo.detailsSectionExpanded,
                     customHomeTitle = repo.customHomeTitle,
@@ -307,8 +301,6 @@ homePillScale = HomeStatusStyle.coercePillScale(repo.homePillScale),
                     enableProgressiveBlur = enableProgressiveBlur,
                     enableFloatingBottomBar = enableFloatingBottomBar,
                     enableFloatingBottomBarBlur = enableFloatingBottomBarBlur,
-                    topBarStyle = topBarStyle,
-                    topBarPillFade = topBarPillFade,
                     enableNavigationBadge = enableNavigationBadge,
                     pageScale = pageScale,
                     moduleDescriptionMaxLines = moduleDescriptionMaxLines,
@@ -1271,8 +1263,6 @@ homeStatusAlignment = HomeStatusAlignment.fromValue(repo.homeStatusAlignment).va
             enableProgressiveBlur = repo.enableProgressiveBlur.takeIf { options.interfaceSwitches },
             enableFloatingBottomBar = repo.enableFloatingBottomBar.takeIf { options.interfaceSwitches },
             enableFloatingBottomBarBlur = repo.enableFloatingBottomBarBlur.takeIf { options.interfaceSwitches },
-            topBarStyle = repo.topBarStyle.takeIf { options.interfaceSwitches },
-            topBarPillFade = repo.topBarPillFade.takeIf { options.interfaceSwitches },
             enableNavigationBadge = repo.enableNavigationBadge.takeIf { options.interfaceSwitches },
             enablePredictiveBack = repo.enablePredictiveBack.takeIf { options.interactionBehavior },
             enableSwipeDismiss = repo.enableSwipeDismiss.takeIf { options.interactionBehavior },
@@ -1439,8 +1429,6 @@ homePillScale = if (options.homeCardDisplay) source.homePillScale else null,
             } else {
                 null
             },
-            topBarStyle = if (options.interfaceSwitches) repo.topBarStyle else null,
-            topBarPillFade = if (options.interfaceSwitches) repo.topBarPillFade else null,
             enableNavigationBadge = if (options.interfaceSwitches) {
                 repo.enableNavigationBadge
             } else {
@@ -1819,16 +1807,12 @@ homePillScale = if (options.homeCardDisplay) source.homePillScale else null,
             repo.enableProgressiveBlur = false
             repo.enableFloatingBottomBar = false
             repo.enableFloatingBottomBarBlur = false
-            repo.topBarStyle = 0
-            repo.topBarPillFade = true
             repo.enableNavigationBadge = true
             updated = updated.copy(
                 enableBlur = false,
                 enableProgressiveBlur = false,
                 enableFloatingBottomBar = false,
                 enableFloatingBottomBarBlur = false,
-                topBarStyle = 0,
-                topBarPillFade = true,
                 enableNavigationBadge = true,
             )
         }
@@ -1902,8 +1886,6 @@ homePillScale = if (options.homeCardDisplay) source.homePillScale else null,
                 uiMode = null,
                 enableFloatingBottomBar = null,
                 enableFloatingBottomBarBlur = null,
-                topBarStyle = null,
-                topBarPillFade = null,
                 enableNavigationBadge = null,
                 enablePredictiveBack = null,
                 enableSwipeDismiss = null,
@@ -2006,8 +1988,6 @@ homePillScale = if (options.homeCardDisplay) source.homePillScale else null,
 
         var floatingBottomBar = current.enableFloatingBottomBar
         var floatingBottomBarBlur = current.enableFloatingBottomBarBlur
-        var topBarStyle = current.topBarStyle
-        var topBarPillFade = current.topBarPillFade
         var navigationBadge = current.enableNavigationBadge
         var predictiveBack = repo.enablePredictiveBack
         var swipeDismiss = repo.enableSwipeDismiss
@@ -2028,13 +2008,9 @@ homePillScale = if (options.homeCardDisplay) source.homePillScale else null,
             }
             floatingBottomBar = data.enableFloatingBottomBar ?: current.enableFloatingBottomBar
             floatingBottomBarBlur = data.enableFloatingBottomBarBlur ?: current.enableFloatingBottomBarBlur
-            topBarStyle = data.topBarStyle?.coerceIn(0, 2) ?: current.topBarStyle
-            topBarPillFade = data.topBarPillFade ?: current.topBarPillFade
             navigationBadge = data.enableNavigationBadge ?: current.enableNavigationBadge
             repo.enableFloatingBottomBar = floatingBottomBar
             repo.enableFloatingBottomBarBlur = floatingBottomBarBlur
-            repo.topBarStyle = topBarStyle
-            repo.topBarPillFade = topBarPillFade
             repo.enableNavigationBadge = navigationBadge
         }
 
@@ -2313,8 +2289,6 @@ homePillScale = if (options.homeCardDisplay) source.homePillScale else null,
             dynamicHomeCardPath = repo.dynamicHomeCardPath
             floatingBottomBar = repo.enableFloatingBottomBar
             floatingBottomBarBlur = repo.enableFloatingBottomBarBlur
-            topBarStyle = repo.topBarStyle
-            topBarPillFade = repo.topBarPillFade
             navigationBadge = repo.enableNavigationBadge
             predictiveBack = repo.enablePredictiveBack
             swipeDismiss = repo.enableSwipeDismiss
@@ -2385,8 +2359,6 @@ homePillScale = HomeStatusStyle.coercePillScale(repo.homePillScale),
                 systemWallpaperPath = if (replacingBackground) "" else current.systemWallpaperPath,
                 enableFloatingBottomBar = floatingBottomBar,
                 enableFloatingBottomBarBlur = floatingBottomBarBlur,
-                topBarStyle = topBarStyle,
-                topBarPillFade = topBarPillFade,
                 enableNavigationBadge = navigationBadge,
                 enablePredictiveBack = predictiveBack,
                 enableSwipeDismiss = swipeDismiss,
@@ -2562,12 +2534,6 @@ homePillScale = if (options.homeCardDisplay) variant.data.homePillScale else nul
                 } else {
                     null
                 },
-                topBarStyle = if (options.interfaceSwitches) variant.data.topBarStyle else null,
-                topBarPillFade = if (options.interfaceSwitches) {
-                    variant.data.topBarPillFade
-                } else {
-                    null
-                },
                 enableNavigationBadge = if (options.interfaceSwitches) {
                     variant.data.enableNavigationBadge
                 } else {
@@ -2659,8 +2625,6 @@ homePillScale = if (options.homeCardDisplay) variant.data.homePillScale else nul
                     homeCardStickers = repo.homeCardStickers,
                     enableFloatingBottomBar = repo.enableFloatingBottomBar,
                     enableFloatingBottomBarBlur = repo.enableFloatingBottomBarBlur,
-                    topBarStyle = repo.topBarStyle,
-                    topBarPillFade = repo.topBarPillFade,
                     enableNavigationBadge = repo.enableNavigationBadge,
                     enablePredictiveBack = repo.enablePredictiveBack,
                     enableSwipeDismiss = repo.enableSwipeDismiss,
@@ -3060,8 +3024,6 @@ homePillScale = repo.homePillScale,
                     uiMode = repo.uiMode,
                     enableFloatingBottomBar = repo.enableFloatingBottomBar,
                     enableFloatingBottomBarBlur = repo.enableFloatingBottomBarBlur,
-                    topBarStyle = repo.topBarStyle,
-                    topBarPillFade = repo.topBarPillFade,
                     enableNavigationBadge = repo.enableNavigationBadge,
                     enablePredictiveBack = repo.enablePredictiveBack,
                     enableSwipeDismiss = repo.enableSwipeDismiss,
@@ -3331,11 +3293,6 @@ homePillScale = repo.homePillScale,
         _uiState.update { it.copy(bottomBarSectionExpanded = expanded) }
     }
 
-    fun setTopBarSectionExpanded(expanded: Boolean) {
-        repo.topBarSectionExpanded = expanded
-        _uiState.update { it.copy(topBarSectionExpanded = expanded) }
-    }
-
     fun setInteractionSectionExpanded(expanded: Boolean) {
         repo.interactionSectionExpanded = expanded
         _uiState.update { it.copy(interactionSectionExpanded = expanded) }
@@ -3532,17 +3489,6 @@ homePillScale = repo.homePillScale,
     fun setEnableFloatingBottomBarBlur(enabled: Boolean) {
         repo.enableFloatingBottomBarBlur = enabled
         _uiState.update { it.copy(enableFloatingBottomBarBlur = enabled) }
-    }
-
-    fun setTopBarStyle(style: Int) {
-        val coerced = style.coerceIn(0, 2)
-        repo.topBarStyle = coerced
-        _uiState.update { it.copy(topBarStyle = coerced) }
-    }
-
-    fun setTopBarPillFade(enabled: Boolean) {
-        repo.topBarPillFade = enabled
-        _uiState.update { it.copy(topBarPillFade = enabled) }
     }
 
     fun setEnableNavigationBadge(enabled: Boolean) {
@@ -3791,8 +3737,6 @@ homePillScale = repo.homePillScale,
             enableProgressiveBlur = enableProgressiveBlur,
             enableFloatingBottomBar = enableFloatingBottomBar,
             enableFloatingBottomBarBlur = enableFloatingBottomBarBlur,
-            topBarStyle = topBarStyle,
-            topBarPillFade = topBarPillFade,
             enableNavigationBadge = enableNavigationBadge,
             pageScale = pageScale,
             customHomeTitle = customHomeTitle,
@@ -3824,7 +3768,6 @@ homePillScale = repo.homePillScale,
             homeCardSectionExpanded = homeCardSectionExpanded,
             colorsSectionExpanded = colorsSectionExpanded,
             bottomBarSectionExpanded = bottomBarSectionExpanded,
-            topBarSectionExpanded = topBarSectionExpanded,
             interactionSectionExpanded = interactionSectionExpanded,
             detailsSectionExpanded = detailsSectionExpanded,
             showFullStatus = showFullStatus,

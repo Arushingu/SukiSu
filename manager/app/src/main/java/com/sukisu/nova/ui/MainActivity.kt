@@ -166,9 +166,6 @@ import com.sukisu.nova.ui.theme.LocalEnableFloatingBottomBarBlur
 import com.sukisu.nova.ui.theme.LocalEnableNavigationBadge
 import com.sukisu.nova.ui.theme.LocalEnableProgressiveBlur
 import com.sukisu.nova.ui.theme.LocalModuleDescriptionMaxLines
-import com.sukisu.nova.ui.theme.LocalTopBarPillFade
-import com.sukisu.nova.ui.theme.LocalTopBarStyle
-import com.sukisu.nova.ui.theme.TopBarStyle
 import com.sukisu.nova.ui.util.BackgroundNavTransition
 import com.sukisu.nova.ui.util.ImageStorage
 import com.sukisu.nova.ui.util.LocaleHelper
@@ -192,7 +189,6 @@ import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
 import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
 import top.yukonga.miuix.kmp.nav.transition.NavSwipeDirection
 import top.yukonga.miuix.kmp.nav.transition.NavTransitions
-import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PagerGestureNestedScrollConnection
 import top.yukonga.miuix.kmp.utils.PagerInterceptionMode
@@ -369,8 +365,6 @@ class MainActivity : ComponentActivity() {
                 LocalEnableProgressiveBlur provides uiState.enableProgressiveBlur,
                 LocalEnableFloatingBottomBar provides uiState.enableFloatingBottomBar,
                 LocalEnableFloatingBottomBarBlur provides uiState.enableFloatingBottomBarBlur,
-                LocalTopBarStyle provides TopBarStyle.fromValue(uiState.topBarStyle),
-                LocalTopBarPillFade provides uiState.topBarPillFade,
                 LocalEnableNavigationBadge provides uiState.enableNavigationBadge,
                 LocalModuleDescriptionMaxLines provides uiState.moduleDescriptionMaxLines,
                 LocalBackgroundImagePath provides effectiveBackgroundPath,
@@ -659,7 +653,7 @@ class MainActivity : ComponentActivity() {
                                 Crossfade(
                                     targetState = uiState.customBackgroundUri to uiState.customBackgroundUpdatedAt,
                                     label = "global_background",
-                                ) { (path, _) ->
+                                ) { [path, _] ->
                                     if (path.isNotEmpty()) {
                                         val context = LocalContext.current
                                         val stamp = File(path).lastModified()
