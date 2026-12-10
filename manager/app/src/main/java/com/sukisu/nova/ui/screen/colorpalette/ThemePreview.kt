@@ -77,6 +77,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -135,8 +136,6 @@ import top.yukonga.miuix.kmp.basic.BadgedBox as MiuixBadgedBox
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
-import top.yukonga.miuix.kmp.basic.NavigationBar
-import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.basic.Surface as MiuixSurface
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -1102,23 +1101,92 @@ private fun MiuixPreviewBottomBar(spec: ThemePreviewSpec) {
             }
         }
     } else {
-        NavigationBar(
-            color = backgroundAwareColor(colors.surface),
-            showDivider = true,
-            defaultWindowInsetsPadding = false,
+        // Floating off means the docked glass capsule (GlassDockMiuix), not the old full-width
+        // NavigationBar: same 54dp capsule, a 48dp indicator behind the selection, 25dp icons
+        // and 11sp labels, docked 28dp off the bottom edge.
+        val darkBackground = colors.background.luminance() < 0.5f
+        val indicatorTint = when {
+            MiuixTheme.isDynamicColor -> colors.primary
+            darkBackground -> Color.White
+            else -> Color.Black
+        }
+        val indicatorColor = indicatorTint.copy(alpha = if (darkBackground) 0.12f else 0.06f)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 24.dp, end = 24.dp, bottom = 28.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            MiuixPreviewDestinations.forEachIndexed { index, destination ->
-                NavigationBarItem(
-                    selected = index == 0,
-                    onClick = {},
-                    icon = destination.icon,
-                    label = stringResource(destination.label),
-                    badge = if (spec.navigationBadge && index == 1) {
-                        { MiuixBadge { MiuixText(text = PreviewBadgeCount) } }
-                    } else {
-                        null
-                    },
-                )
+            MiuixSurface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp),
+                shape = CircleShape,
+                color = if (isRuntimeShaderSupported()) {
+                    colors.surfaceContainer.copy(alpha = 0.45f)
+                } else {
+                    colors.surfaceContainer
+                },
+                contentColor = colors.onSurface,
+                border = BorderStroke(0.5.dp, colors.onSurface.copy(alpha = 0.08f)),
+                shadowElevation = 6.dp,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    MiuixPreviewDestinations.forEachIndexed { index, destination ->
+                        val selected = index == 0
+                        val tint = if (selected) colors.primary else colors.onSurface
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (selected) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clip(CircleShape)
+                                        .background(indicatorColor),
+                                )
+                            }
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                if (spec.navigationBadge && index == 1) {
+                                    MiuixBadgedBox(
+                                        badge = { MiuixBadge { MiuixText(text = PreviewBadgeCount) } },
+                                    ) {
+                                        MiuixIcon(
+                                            imageVector = destination.icon,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(25.dp),
+                                            tint = tint,
+                                        )
+                                    }
+                                } else {
+                                    MiuixIcon(
+                                        imageVector = destination.icon,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(25.dp),
+                                        tint = tint,
+                                    )
+                                }
+                                MiuixText(
+                                    text = stringResource(destination.label),
+                                    fontSize = 11.sp,
+                                    color = tint,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
